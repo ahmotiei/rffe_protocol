@@ -1,0 +1,44 @@
+; One SM owns both lines. Side-set = SCLK, SET/OUT/IN = SDATA.
+; 8 ticks per period, 2 ticks between a data change and its sampling edge.
+; The driver preloads both words and restarts the SM for each transaction.
+.program rffe
+.side_set 1
+    out x, 5             side 0      ; complete bit pairs before the last falling edge
+    out y, 2             side 0      ; 0 read, 1 strobe, 2 write
+    set pins, 0          side 0
+    set pindirs, 1       side 0 [3]
+    set pins, 1          side 0 [3]  ; START pulse with clock low
+    set pins, 0          side 0 [5]
+    nop                  side 1 [1]  ; leading rise before BC
+tx_pair:
+    out pins, 1          side 1 [1]  ; BC first
+    jmp !x last          side 0
+    nop                  side 0
+    out pins, 1          side 0 [1]
+    jmp x-- tx_pair      side 1 [1]
+last:
+    ; Previous falling edge captured P1 (read), BC (strobe) or D0 (write).
+    jmp !y read_turn     side 0
+    out pins, 1          side 0 [1]  ; P2 or trailing zero after BC=1
+    jmp y-- release_bus  side 1 [1]  ; Y becomes 1 for write, 0 for strobe
+release_bus:
+    set pindirs, 0       side 1
+    jmp !y finish        side 1
+    nop                  side 0 [3]
+    nop                  side 1 [3]  ; slave launches DV 6 ticks after release
+    in pins, 1           side 0 [2]  ; sample DV on next edge, then two CS pairs
+    jmp rx_pair          side 0
+read_turn:
+    set pindirs, 0       side 0 [1]
+    set y, 20            side 1 [3]  ; 21 pairs = 36 data + P2 + DV + 4 CS
+    nop                  side 0 [3]  ; slave launches D35 6 ticks after release
+rx_pair:
+    ; Capture the bit held from the previous edge, before the slave changes it.
+    in pins, 1           side 1 [3]
+    in pins, 1           side 0 [2]
+    jmp y-- rx_pair      side 0
+finish:
+    nop                  side 0 [3]
+    push block           side 0      ; residual bits, also completion for strobe
+idle:
+    jmp idle             side 0

@@ -186,33 +186,14 @@ module board #(parameter DEV_ADRS = 4'b1010) (
         .RFFE_Shadow_Registers(rffe_shadow)
     );
 
-    // Each probe takes one 36-bit RFFE register, starting at register 0.
-    ila_0 ila_inst (
-        .clk(clk_50),
-        .probe0  (rffe_shadow[35:0]),
-        .probe1  (rffe_shadow[71:36]),
-        .probe2  (rffe_shadow[107:72]),
-        .probe3  (rffe_shadow[143:108]),
-        .probe4  (rffe_shadow[179:144]),
-        .probe5  (rffe_shadow[215:180]),
-        .probe6  (rffe_shadow[251:216]),
-        .probe7  (rffe_shadow[287:252]),
-        .probe8  (rffe_shadow[323:288]),
-        .probe9  (rffe_shadow[359:324]),
-        .probe10 (rffe_shadow[395:360]),
-        .probe11 (rffe_shadow[431:396]),
+    // RFFE_Slave already packs each bank as {reg11, ..., reg0}.
+    wire [431:0] probe0, probe1;
+    assign probe0 = rffe_shadow;
+    assign probe1 = rffe_main;
 
-        .probe12 (rffe_main[35:0]),
-        .probe13 (rffe_main[71:36]),
-        .probe14 (rffe_main[107:72]),
-        .probe15 (rffe_main[143:108]),
-        .probe16 (rffe_main[179:144]),
-        .probe17 (rffe_main[215:180]),
-        .probe18 (rffe_main[251:216]),
-        .probe19 (rffe_main[287:252]),
-        .probe20 (rffe_main[323:288]),
-        .probe21 (rffe_main[359:324]),
-        .probe22 (rffe_main[395:360]),
-        .probe23 (rffe_main[431:396])
+    ila_0 ila_inst (
+        .clk    (clk_50),
+        .probe0 (probe0), // Shadow
+        .probe1 (probe1)  // Main
     );
 endmodule

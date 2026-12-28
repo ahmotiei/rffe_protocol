@@ -14,7 +14,7 @@ export VIVADO_PROJECT_DIR="$VIVADO_PROJECT_WORKSPACE/$VIVADO_PROJECT_NAME"
 export VERILOG_DIR=$(realpath $DIR_BASE/verilog/design)
 export TESTBENCH_DIR=$(realpath $DIR_BASE/verilog/tbench)
 export SCRIPTS_DIR=$(realpath $DIR_BASE/$BOARD_TYPE/scripts)
-export IP_DIR=$(realpath $DIR_BASE/$BOARD_TYPE/ip_repo)
+export IP_DIR="$DIR_BASE/verilog/ips"
 
 rm -rf $VIVADO_PROJECT_DIR
 mkdir -p $VIVADO_PROJECT_WORKSPACE

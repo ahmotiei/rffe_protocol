@@ -1,11 +1,13 @@
 # Check file required for this script exists
 proc checkRequiredFiles { origin_dir} {
+  global env
   set status true
   set files [list \
  "[file normalize "$env(VERILOG_DIR)/board.sv"]"\
  "[file normalize "$env(VERILOG_DIR)/Slave_Wrapper.v"]"\
  "[file normalize "$env(VERILOG_DIR)/RFFE_Slave.v"]"\
  "[file normalize "$env(VERILOG_DIR)/SpiShiftRegister.sv"]"\
+ "[file normalize "$env(IP_DIR)/ila_0.xci"]"\
  "[file normalize "$env(TESTBENCH_DIR)/tbench.sv"]"\
   ]
   foreach ifile $files {
@@ -14,16 +16,6 @@ proc checkRequiredFiles { origin_dir} {
       set status false
     }
   }
-
-#   set paths [list \
-#  "[file normalize "$env(IP_DIR)/m0"]"]"\
-#   ]
-#   foreach ipath $paths {
-#     if { ![file isdirectory $ipath] } {
-#       puts " Could not access $ipath "
-#       set status false
-#     }
-#   }
 
   return $status
 }
@@ -94,6 +86,15 @@ if { $::argc > 0 } {
 # Set the directory path for the original project from where this script was exported
 set orig_proj_dir "[file normalize "$origin_dir/../workspace/tester_base"]"
 
+# Allow direct Tcl invocation with the same layout as the shell entry points.
+if {![info exists env(IP_DIR)]} {
+    set env(IP_DIR) [file normalize [file join $env(VERILOG_DIR) .. ips]]
+}
+set ila_xci [file normalize [file join $env(IP_DIR) ila_0.xci]]
+if {![file isfile $ila_xci]} {
+    error "Missing ILA IP: $ila_xci"
+}
+
 # Check for paths and files needed for project creation
 set validate_required 0
 if { $validate_required } {
@@ -142,15 +143,6 @@ if {[string equal [get_filesets -quiet sources_1] ""]} {
   create_fileset -srcset sources_1
 }
 
-# Set IP repository paths
-# set obj [get_filesets sources_1]
-# if { $obj != {} } {
-#    set_property "ip_repo_paths" "[file normalize "$env(IP_DIR)/m0"]" $obj
-
-#    # Rebuild user ip_repo's index before adding any source files
-#    update_ip_catalog -rebuild
-# }
-
 # Import local files from the original project
 set files [list \
  "[file normalize "$env(VERILOG_DIR)/board.sv"]"\
@@ -159,6 +151,16 @@ set files [list \
  "[file normalize "$env(VERILOG_DIR)/SpiShiftRegister.sv"]"\
 ]
 set imported_files [import_files -fileset sources_1 $files -flat]
+
+# Import the configured IP into the project before either build launches.
+import_files -fileset sources_1 [list $ila_xci]
+set ila [get_ips ila_0]
+if {[llength $ila] != 1 || [get_property CONFIG.C_NUM_OF_PROBES $ila] != 2 ||
+    [get_property CONFIG.C_PROBE0_WIDTH $ila] != 432 ||
+    [get_property CONFIG.C_PROBE1_WIDTH $ila] != 432} {
+    error "ila_0 must provide two 432-bit probes for board.sv"
+}
+generate_target all $ila
 
 # Set 'sources_1' fileset properties
 set obj [get_filesets sources_1]

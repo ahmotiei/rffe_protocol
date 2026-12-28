@@ -1,32 +1,20 @@
-# Check file required for this script exists
-proc checkRequiredFiles { origin_dir} {
-  set status true
-  set files [list \
- "[file normalize "$env(VERILOG_DIR)/board.sv"]"\
- "[file normalize "$env(VERILOG_DIR)/Slave_Wrapper.v"]"\
- "[file normalize "$env(VERILOG_DIR)/RFFE_Slave.v"]"\
- "[file normalize "$env(VERILOG_DIR)/SpiShiftRegister.sv"]"\
- "[file normalize "$env(TESTBENCH_DIR)/tbench.sv"]"\
-  ]
-  foreach ifile $files {
-    if { ![file isfile $ifile] } {
-      puts " Could not find local file $ifile "
-      set status false
-    }
-  }
-
-#   set paths [list \
-#  "[file normalize "$env(IP_DIR)/m0"]"]"\
-#   ]
-#   foreach ipath $paths {
-#     if { ![file isdirectory $ipath] } {
-#       puts " Could not access $ipath "
-#       set status false
-#     }
-#   }
-
-  return $status
+# Resolve paths from this script, including when sourced in Vivado on Windows.
+set scripts_dir [file dirname [file normalize [info script]]]
+set emulation_dir [file normalize [file join $scripts_dir ../..]]
+set design_dir [file join $emulation_dir verilog design]
+set hdl_dir [file normalize [file join $emulation_dir ../hdl]]
+set spi_source [file join $design_dir SpiShiftRegister.sv]
+set design_sources [list [file join $design_dir board.sv] \
+                         [file join $design_dir Slave_Wrapper.v] \
+                         [file join $hdl_dir RFFE_Slave.v] \
+                         [file join $design_dir rffe_register_monitor.sv]]
+if {[file isfile $spi_source]} {
+    lappend design_sources $spi_source
 }
+foreach path $design_sources {
+    if {![file isfile $path]} { error "Missing design source: $path" }
+}
+
 # Set the reference directory for source file relative paths (by default the value is script directory path)
 set origin_dir "."
 
@@ -36,7 +24,10 @@ if { [info exists ::origin_dir_loc] } {
 }
 
 # Set the project name
-set _xil_proj_name_ "$env(VIVADO_PROJECT_NAME)"
+set _xil_proj_name_ "tester_base"
+if {[info exists env(VIVADO_PROJECT_NAME)]} {
+    set _xil_proj_name_ $env(VIVADO_PROJECT_NAME)
+}
 
 # Use project name variable, if specified in the tcl shell
 if { [info exists ::user_project_name] } {
@@ -74,7 +65,7 @@ proc print_help {} {
   exit 0
 }
 
-if { $::argc > 0 } {
+if {[info exists ::argc] && $::argc > 0} {
   for {set i 0} {$i < $::argc} {incr i} {
     set option [string trim [lindex $::argv $i]]
     switch -regexp -- $option {
@@ -93,17 +84,6 @@ if { $::argc > 0 } {
 
 # Set the directory path for the original project from where this script was exported
 set orig_proj_dir "[file normalize "$origin_dir/../workspace/tester_base"]"
-
-# Check for paths and files needed for project creation
-set validate_required 0
-if { $validate_required } {
-  if { [checkRequiredFiles $origin_dir] } {
-    puts "Tcl file $script_file is valid. All files required for project creation is accesable. "
-  } else {
-    puts "Tcl file $script_file is not valid. Not all files required for project creation is accesable. "
-    return
-  }
-}
 
 # Create project
 create_project ${_xil_proj_name_} ./${_xil_proj_name_} -part xc7z020clg400-2
@@ -142,23 +122,14 @@ if {[string equal [get_filesets -quiet sources_1] ""]} {
   create_fileset -srcset sources_1
 }
 
-# Set IP repository paths
-# set obj [get_filesets sources_1]
-# if { $obj != {} } {
-#    set_property "ip_repo_paths" "[file normalize "$env(IP_DIR)/m0"]" $obj
-
-#    # Rebuild user ip_repo's index before adding any source files
-#    update_ip_catalog -rebuild
-# }
-
-# Import local files from the original project
-set files [list \
- "[file normalize "$env(VERILOG_DIR)/board.sv"]"\
- "[file normalize "$env(VERILOG_DIR)/Slave_Wrapper.v"]"\
- "[file normalize "$env(VERILOG_DIR)/RFFE_Slave.v"]"\
- "[file normalize "$env(VERILOG_DIR)/SpiShiftRegister.sv"]"\
-]
-set imported_files [import_files -fileset sources_1 $files -flat]
+# Use only the FPGA wrapper. The hdl/ directory also contains an ASIC wrapper.
+import_files -fileset sources_1 $design_sources -flat
+if {[file isfile $spi_source]} {
+    set_property verilog_define {RFFE_WITH_SPI} [get_filesets sources_1]
+} else {
+    puts "Building RFFE only (optional SpiShiftRegister.sv not present)"
+}
+source [file join $scripts_dir rffe_ila.tcl]
 
 # Set 'sources_1' fileset properties
 set obj [get_filesets sources_1]
@@ -175,18 +146,22 @@ if {[string equal [get_filesets -quiet constrs_1] ""]} {
 set obj [get_filesets constrs_1]
 
 # Add/Import constrs file and set constrs file properties
-set file "[file normalize "$env(SCRIPTS_DIR)/constraints/board.xdc"]"
+set file "[file normalize "$scripts_dir/constraints/board.xdc"]"
 set file_imported [import_files -fileset constrs_1 [list $file]]
 set file "constraints/board.xdc"
 set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
 set_property -name "file_type" -value "XDC" -objects $file_obj
 
 # Add/Import constrs file and set constrs file properties
-set file "[file normalize "$env(SCRIPTS_DIR)/constraints/board_timing.xdc"]"
+set file "[file normalize "$scripts_dir/constraints/board_timing.xdc"]"
 set file_imported [import_files -fileset constrs_1 [list $file]]
 set file "constraints/board_timing.xdc"
 set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
 set_property -name "file_type" -value "XDC" -objects $file_obj
+
+if {[file isfile $spi_source]} {
+    import_files -fileset constrs_1 [list [file join $scripts_dir constraints spi_timing.xdc]]
+}
 
 # Set 'constrs_1' fileset properties
 set obj [get_filesets constrs_1]
@@ -201,7 +176,7 @@ if {[string equal [get_filesets -quiet sim_1] ""]} {
 set obj [get_filesets sim_1]
 # Import local files from the original project
 set files [list \
- "[file normalize "$env(TESTBENCH_DIR)/tbench.sv"]"\
+ "[file normalize "$emulation_dir/verilog/tbench/tbench.sv"]"\
 ]
 set imported_files [import_files -fileset sim_1 $files]
 

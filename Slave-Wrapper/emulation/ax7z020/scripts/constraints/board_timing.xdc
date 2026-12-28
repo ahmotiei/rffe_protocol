@@ -6,18 +6,12 @@ create_clock -name {clk_50} -period 20.0 [get_ports {clk_50}]
 create_clock -name {rffe_sclock} -period 18.0 -waveform {0 9.0} [get_ports {rffe_sclock}]
 create_clock -name {rffe_sdata} -period 18.0 -waveform {0 9.0} [get_ports {rffe_sdata}]
 
-create_clock -name {spi_clk} -period 10 -waveform {0 5.0} [get_ports {shared_pad[1]}]
-create_clock -name {spi_cs} -period 10 -waveform {0 5.0} [get_ports {shared_pad[0]}]
-create_generated_clock -divide_by 1 -source [get_port {shared_pad[1]}] [get_port {shared_pad[3]}] -name spi_clk_out
-
 #**************************************************************
 # Set Clock Jitter
 #**************************************************************
 
 set_input_jitter rffe_sclock 0.10
 set_input_jitter rffe_sdata 0.10
-set_input_jitter spi_clk 0.10
-set_input_jitter spi_cs 0.10
 
 # Center-Aligned Double Data Rate Source Synchronous Inputs
 #
@@ -48,21 +42,9 @@ set_input_delay -clock rffe_sclock -min $dv_are                                [
 set_input_delay -clock rffe_sclock -max [expr $rffe_sclock_period/2 - $dv_bre] [get_ports rffe_sdata] -clock_fall -add_delay;
 set_input_delay -clock rffe_sclock -min $dv_afe                                [get_ports rffe_sdata] -clock_fall -add_delay;
 
-set_input_delay -clock spi_clk -max [expr 10.0 - 5.0] [get_ports shared_pad[4]];
-set_input_delay -clock spi_clk -min 2.0               [get_ports shared_pad[4]];
-
-set_input_delay -clock spi_clk -max [expr 5.0 - 4.5] [get_ports shared_pad[0]];
-set_input_delay -clock spi_clk -min 0.4              [get_ports shared_pad[0]];
-set_input_delay -clock spi_clk -max [expr 5.0 - 4.5] [get_ports shared_pad[0]] -clock_fall -add_delay;
-set_input_delay -clock spi_clk -min 0.4              [get_ports shared_pad[0]] -clock_fall -add_delay;
-
-set_output_delay -clock spi_clk_out -max [expr 10.0 - 6.5] [get_ports shared_pad[2]];
-set_output_delay -clock spi_clk_out -min 0.0               [get_ports shared_pad[2]];
-
 # Report Timing Template
 # report_timing -rise_from [get_ports rffe_sdata] -max_paths 20 -nworst 2 -delay_type min_max -name src_sync_cntr_ddr_in_rise  -file src_sync_cntr_ddr_in_rise.txt;
 # report_timing -fall_from [get_ports rffe_sdata] -max_paths 20 -nworst 2 -delay_type min_max -name src_sync_cntr_ddr_in_fall  -file src_sync_cntr_ddr_in_fall.txt;
-
 
 #**************************************************************
 # Set False Path
@@ -71,5 +53,4 @@ set_output_delay -clock spi_clk_out -min 0.0               [get_ports shared_pad
 set_false_path -from [get_ports {btns[*] protocol_select}]
 set_false_path -to [get_ports {leds[*] }]
 
-set_clock_group -physically_exclusive -group {spi_clk spi_clk_out spi_cs} -group {rffe_sclock rffe_sdata}
-set_clock_group -asynchronous -group {clk_50}
+set_clock_groups -asynchronous -group [get_clocks clk_50]

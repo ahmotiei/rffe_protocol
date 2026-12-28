@@ -123,6 +123,8 @@ module board #(parameter DEV_ADRS = 4'b1010) (
         .T(1'b1)                     // 3-state enable input, high=input, low=output
     );
 
+    wire [431:0] rffe_main, rffe_shadow;
+
     Slave_Wrapper #(.EMULATION(1'b1)) Slave_Wrapper_inst (
         .protocol_select_i  (protocol_select_i),
         .rffe_sclock_i      (rffe_sclock_i),
@@ -179,31 +181,14 @@ module board #(parameter DEV_ADRS = 4'b1010) (
         .Reg11_B35_27       (),
         .por_n              (reset_n),
         .RxEn               (1'b0),
-        .temperature_in     (7'h0)
+        .temperature_in     (7'h0),
+        .RFFE_Registers     (rffe_main),
+        .RFFE_Shadow_Registers(rffe_shadow)
     );
 
-    wire [431:0] probe0;
-    
-    wire [71:0] reg1;
-    wire [71:0] reg2;
-    wire [71:0] reg3;
-    wire [71:0] reg4;
-    wire [71:0] reg5;
-    wire [71:0] reg6;
-    
-    assign reg1 = Slave_Wrapper_inst.shift_register.PRG001_072;
-    assign reg2 = Slave_Wrapper_inst.shift_register.PRG072_144;
-    assign reg3 = Slave_Wrapper_inst.shift_register.PRG144_216;
-    assign reg4 = Slave_Wrapper_inst.shift_register.PRG216_288;
-    assign reg5 = Slave_Wrapper_inst.shift_register.PRG288_360;
-    assign reg6 = Slave_Wrapper_inst.shift_register.PRG360_432;
-    
-    assign probe0 = {reg6, reg5, reg4, reg3, reg2, reg1};
-
-    ila_0 ila_inst (
-        .clk(clk_50), // input wire clk
-        .probe0(probe0) // input wire [431:0] probe0
+    rffe_register_monitor monitor (
+        .clk_50(clk_50),
+        .shadow_regs(rffe_shadow),
+        .main_regs(rffe_main)
     );
-
-
 endmodule

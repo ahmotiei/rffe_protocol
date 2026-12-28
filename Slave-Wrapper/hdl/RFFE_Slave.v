@@ -12,7 +12,8 @@ module RFFE_Slave #(
   input [3:0] dev_address,
   input por_n,
   input [6:0] temperature_in,
-  output [(NUM_REGS)*36-1:0] Registers
+  output [(NUM_REGS)*36-1:0] Registers,
+  output [(NUM_REGS)*36-1:0] Shadow_Registers
 );
 
 // PDUW0204CDG HANDINST_PDUW0204CDG_u_0 (.I(1'b0), .DS(1'b0), .OEN(1'b1), .PE(1'b1), .IE(1'b1), .PAD(SA[0]), .C(dev_address[0]));
@@ -124,6 +125,7 @@ wire dev_is_selected = (reg_slave_address == dev_address)? 1'b1 : 1'b0;
 genvar gi;
 generate for(gi = 0; gi < NUM_REGS; gi = gi + 1) begin
   assign Registers[(gi+1)*36-1 : gi*36] = Main_Registers_Array[gi];
+  assign Shadow_Registers[(gi+1)*36-1 : gi*36] = Shadow_Registers_Array[gi];
 end
 endgenerate
 

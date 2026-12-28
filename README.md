@@ -36,9 +36,47 @@ cmake --build firmware/build --parallel
 - با `commit=true` کنترلر MATLAB پس از موفقیت همهٔ نوشتن‌ها یک `STROBE` می‌فرستد. این فرمان روی کل باس منتشر می‌شود و همهٔ مقادیر Shadow را به Main منتقل می‌کند. در صورت خطای یک نوشتن، مقادیر قبلی ممکن است در Shadow باقی بمانند.
 - با `commit=false` انتقال تا فراخوانی صریح `pico.strobe()` یا یک STROBE بعدی به تعویق می‌افتد.
 
+## مشاهدهٔ Shadow و Main در Vivado روی AX7Z020
+
+طبق [پایه‌های برد](Slave-Wrapper/emulation/ax7z020/scripts/constraints/board.xdc)، GP2 را به J20.12 و GP3 را به J20.11 وصل کنید و زمین مشترک بگذارید. روی FPGA ورودی انتخاب پروتکل در J20.10 با pull-up روی RFFE قرار دارد. برخلاف تراشه، روی برد FPGA پایه‌های J20.13 تا J20.16 برای بیت‌های آدرس ۰ تا ۳ دارای pull-down هستند و در حالت آزاد آدرس صفر می‌دهند. ورودی ریست `btns[0]` فعال‌پایین است.
+
+در Vivado با پروژهٔ بسته، برای ساخت پروژهٔ جدید دستورات زیر را در Tcl Console اجرا کنید. اگر پوشهٔ پروژه از قبل وجود دارد، نام تازه‌ای برای `user_project_name` انتخاب کنید. اسکریپت فایل‌های طراحی را در پروژه کپی می‌کند.
+
+```tcl
+set base {D:/work/rffe_protocol/Slave-Wrapper/emulation/ax7z020}
+file mkdir [file join $base workspace]
+cd [file join $base workspace]
+set user_project_name rffe_debug
+source [file join $base scripts tester_base_common.tcl]
+launch_runs impl_1 -to_step write_bitstream -jobs 4
+```
+
+اسکریپت از `hdl/RFFE_Slave.v` و `emulation/verilog/design/Slave_Wrapper.v` استفاده می‌کند و IP با نام `rffe_ila` را می‌سازد. اگر `SpiShiftRegister.sv` در `emulation/verilog/design` موجود باشد، SPI و قیود آن نیز فعال می‌شوند. در غیر این صورت پایه‌های مشترک خروجی SPI در حالت ورودی باقی می‌مانند. پس از ساخت، فایل‌های `.bit` و `.ltx` همان اجرا را در Hardware Manager انتخاب کنید.
+
+| پروب ILA | سیگنال | کاربرد |
+|---|---|---|
+| ۰ تا ۱۱ | `shadow_reg[i]` | مقدار ۳۶ بیتی Shadow رجیستر i |
+| ۱۲ تا ۲۳ | `main_reg[i]` | مقدار ۳۶ بیتی Main رجیستر i روی پروب i+12 |
+| ۲۴ | `shadow_changed` | یک پالس هنگام تغییر مقدار Shadow |
+| ۲۵ | `main_changed` | یک پالس هنگام تغییر مقدار Main |
+
+برای دیدن مقدار جاری، نمایش داده را روی Hexadecimal بگذارید و Run Trigger Immediate بزنید. ILA در فرکانس ۵۰ مگاهرتز از دو بانک نمونه می‌گیرد و پس از دو نمونهٔ یکسان تصویر را به‌روز می‌کند. این مسیر فقط برای مشاهده است. پالس‌ها تغییر مقدار را با کمی تأخیر نشان می‌دهند و با نوشتن مجدد همان مقدار تکرار نمی‌شوند.
+
+برای دیدن دو مرحله در آزمایش روی FPGA، بعد از اتصال MATLAB و قبل از قطع اتصال، دو دستور زیر را جداگانه اجرا کنید. ابتدا ILA را با شرط پروب ۲۴ برابر یک آماده کنید و دستور اول را بفرستید. در رجیستر ۲، پروب ۲ باید مقدار جدید و پروب ۱۴ مقدار قبلی را نشان دهد. سپس با شرط پروب ۲۵ برابر یک دوباره ILA را آماده کنید و دستور دوم را بفرستید. هر دو پروب اکنون باید مقدار جدید را نشان دهند. هر ثبت پیوستهٔ ۱۰۲۴ نمونه‌ای فقط ۲۰٫۴۸ میکروثانیه را پوشش می‌دهد.
+
+```matlab
+pico.writeRegister(0, 2, uint64(hex2dec('123456789')), false);
+pico.strobe();
+```
+
 ## پیاده‌سازی و عیب‌یابی
 
-[main.c](firmware/main.c) و [commands.c](firmware/commands.c) فرمان‌های ASCII با پایان LF را پردازش می‌کنند. آدرس‌ها ده‌دهی و داده‌ها دقیقاً ۹ رقم هگز هستند. [rffe.c](firmware/rffe.c) فریم‌ها را از بیت پرارزش می‌سازد و پریتی فرد P1 برای SA، RA و R/W و پریتی فرد P2 برای داده را بررسی یا تولید می‌کند. Checksum برابر `(SA + RA + D) & 0xF` است.
+[main.c](firmware/main.c) و [commands.c](firmware/commands.c) فرمان‌های ASCII با پایان LF را پردازش می‌کنند. آدرس‌ها ده‌دهی و داده‌ها دقیقاً ۹ رقم هگز هستند. [rffe.c](firmware/rffe.c) فریم‌ها را از بیت پرارزش می‌سازد و پریتی فرد P1 برای SA، RA و R/W و پریتی فرد P2 برای داده را بررسی یا تولید می‌کند. مطابق [RFFE_Slave.v](Slave-Wrapper/hdl/RFFE_Slave.v)، در هر دو مسیر خواندن و نوشتن، Checksum چهار بیت پایین تعداد بیت‌های یک در آدرس تراشه، آدرس رجیستر و کل ۳۶ بیت داده است. بیت‌های کنترل و پریتی شمرده نمی‌شوند.
+
+```text
+CS = (popcount(SA) + popcount(RA) + popcount(D)) & 0xF
+SA = 10, RA = 9, D = 0x555555555  ->  (2 + 2 + 18) & 0xF = 6
+```
 
 [bus.c](firmware/bus.c) کل تراکنش را پیش از شروع در FIFO قرار می‌دهد. [rffe.pio](firmware/rffe.pio) با ۸ تیک در هر پریود، کلاک، جهت پایه و انتقال DDR را مدیریت می‌کند. برای بررسی با لاجیک آنالایزر این نقاط را کنترل کنید.
 

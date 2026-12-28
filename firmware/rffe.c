@@ -1,13 +1,17 @@
 #include "rffe.h"
 #include "bus.h"
 
-static unsigned odd_parity(uint64_t value) {
-    unsigned parity = 1;
+static unsigned count_ones(uint64_t value) {
+    unsigned count = 0;
     while (value) {
-        parity ^= 1;
+        ++count;
         value &= value - 1;
     }
-    return parity;
+    return count;
+}
+
+static unsigned odd_parity(uint64_t value) {
+    return 1u ^ (count_ones(value) & 1u);
 }
 
 static unsigned header(unsigned sa, unsigned ra, bool read) {
@@ -17,7 +21,8 @@ static unsigned header(unsigned sa, unsigned ra, bool read) {
 }
 
 static unsigned checksum(unsigned sa, unsigned ra, uint64_t data) {
-    return (sa + ra + data) & 0xf;
+    // RFFE_Slave.v sums individual bits of SA, RA and the 36-bit payload.
+    return (count_ones(sa) + count_ones(ra) + count_ones(data)) & 0xf;
 }
 
 rffe_status_t rffe_read(unsigned sa, unsigned ra, rffe_reply_t *reply) {

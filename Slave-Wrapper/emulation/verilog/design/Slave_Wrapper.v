@@ -60,7 +60,10 @@ module Slave_Wrapper #(
   // misc input
   input por_n,
   input RxEn,
-  input [6:0] temperature_in
+  input [6:0] temperature_in,
+  // Read-only taps for the FPGA debugger, before the register mux.
+  output [431:0] RFFE_Registers,
+  output [431:0] RFFE_Shadow_Registers
 );
 
 wire [(12*36)-1:0] SPI_Registers;
@@ -70,6 +73,7 @@ wire spi_data_in;
 wire spi_clk_out;
 wire spi_data_out;
 
+`ifdef RFFE_WITH_SPI
 SpiShiftRegister shift_register(
   .PRG001_072(SPI_Registers[71:0]),
   .PRG072_144(SPI_Registers[143:72]),
@@ -87,7 +91,15 @@ SpiShiftRegister shift_register(
   .data_out(spi_data_out)
 );
 
-wire [(12*36)-1:0] RFFE_Registers;
+localparam SPI_ENABLED = 1'b1;
+`else
+// The RFFE project can be built without the optional SPI source.
+localparam SPI_ENABLED = 1'b0;
+assign SPI_Registers = 432'b0;
+assign spi_clk_out = 1'b0;
+assign spi_data_out = 1'b0;
+`endif
+
 wire [3:0] rffe_dev_address;
 
 RFFE_Slave #(.EMULATION(EMULATION)) RFFE_Slave_inst0(
@@ -98,7 +110,8 @@ RFFE_Slave #(.EMULATION(EMULATION)) RFFE_Slave_inst0(
   .dev_address    (rffe_dev_address),
   .por_n          (por_n),
   .temperature_in (temperature_in),
-  .Registers      (RFFE_Registers)
+  .Registers      (RFFE_Registers),
+  .Shadow_Registers(RFFE_Shadow_Registers)
 );
 
 // Shared Digital Pads
@@ -111,8 +124,8 @@ generate
     if(EMULATION) begin
         assign shared_pad_pe[2] = protocol_select_i;
         assign shared_pad_pe[3] = protocol_select_i;
-        assign shared_pad_oen[2] = protocol_select_i;
-        assign shared_pad_oen[3] = protocol_select_i;
+        assign shared_pad_oen[2] = protocol_select_i | ~SPI_ENABLED;
+        assign shared_pad_oen[3] = protocol_select_i | ~SPI_ENABLED;
     end else begin
         BUFFD0 HANDINST_shared_pad_pe_2 ( .I(protocol_select_i), .Z(shared_pad_pe[2]) );
         BUFFD0 HANDINST_shared_pad_pe_3 ( .I(protocol_select_i), .Z(shared_pad_pe[3]) );

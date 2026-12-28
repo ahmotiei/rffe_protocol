@@ -61,28 +61,38 @@ int main(void) {
     response = 0x10;
     check("WRITE,0,0,000000000\n", "OK,WRITE,0,0", 1);
     vector(BUS_WRITE, 0x2000000001);
-    response = 0x19;
+    response = 0x1b;
     check("WRITE,15,11,FFFFFFFFF\n", "OK,WRITE,15,11", 1);
     vector(BUS_WRITE, 0x7d9fffffffff);
-    response = 0x17;
+    response = 0x13;
     check("WRITE,10,5,a12345678\n", "OK,WRITE,10,5", 1);
     vector(BUS_WRITE, 0x52b42468acf0);
     response = 0;
     check("STROBE\n", "OK,STROBE", 1);
     vector(BUS_STROBE, 1);
 
-    response = 0x2848d159e17;
-    check("READ,10,5\n", "OK,READ,10,5,A12345678,1,7", 1);
+    response = 0x2848d159e13;
+    check("READ,10,5\n", "OK,READ,10,5,A12345678,1,3", 1);
     vector(BUS_READ, 0x296);
-    response = 0x1574;
-    check("READ,0,15\n", "OK,READ,0,15,000000055,1,4", 1);
+    response = 0x1578;
+    check("READ,0,15\n", "OK,READ,0,15,000000055,1,8", 1);
     vector(BUS_READ, 0x03e);
-    response = 0x3fffffffff9;
-    check("READ,15,11\n", "OK,READ,15,11,FFFFFFFFF,1,9", 1);
+    response = 0x3fffffffffb;
+    check("READ,15,11\n", "OK,READ,15,11,FFFFFFFFF,1,B", 1);
     vector(BUS_READ, 0x3ef);
     response = 0x30;
     check("READ,0,0\n", "OK,READ,0,0,000000000,1,0", 1);
     vector(BUS_READ, 0x002);
+
+    // 2 + 2 + 18 one bits -> 22 mod 16 = 6. The old numeric sum was 8.
+    response = 0x16;
+    check("WRITE,10,9,555555555\n", "OK,WRITE,10,9", 1);
+    response = 0x15555555576;
+    check("READ,10,9\n", "OK,READ,10,9,555555555,1,6", 1);
+    response = 0x18;
+    check("WRITE,10,9,555555555\n", "ERR,CHECKSUM", 1);
+    response = 0x15555555578;
+    check("READ,10,9\n", "ERR,CHECKSUM", 1);
 
     response = 0;
     check("READ,0,0\n", "OK,READ,0,0,000000000,0,0", 1);

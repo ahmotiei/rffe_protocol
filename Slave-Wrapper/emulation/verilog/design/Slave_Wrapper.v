@@ -66,40 +66,8 @@ module Slave_Wrapper #(
   output [431:0] RFFE_Shadow_Registers
 );
 
-wire [(12*36)-1:0] SPI_Registers;
-wire spi_cs_n;
-wire spi_clk_in;
-wire spi_data_in;
-wire spi_clk_out;
-wire spi_data_out;
-
-`ifdef RFFE_WITH_SPI
-SpiShiftRegister shift_register(
-  .PRG001_072(SPI_Registers[71:0]),
-  .PRG072_144(SPI_Registers[143:72]),
-  .PRG144_216(SPI_Registers[215:144]),
-  .PRG216_288(SPI_Registers[287:216]),
-  .PRG288_360(SPI_Registers[359:288]),
-  .PRG360_432(SPI_Registers[431:360]),
-
-  .temperature_in(temperature_in),
-  .areset_n(por_n),
-  .cs_n    (spi_cs_n),
-  .clk_in  (spi_clk_in),
-  .data_in (spi_data_in),
-  .clk_out (spi_clk_out),
-  .data_out(spi_data_out)
-);
-
-localparam SPI_ENABLED = 1'b1;
-`else
-// The RFFE project can be built without the optional SPI source.
-localparam SPI_ENABLED = 1'b0;
-assign SPI_Registers = 432'b0;
-assign spi_clk_out = 1'b0;
-assign spi_data_out = 1'b0;
-`endif
-
+// RFFE-only FPGA build. Tie off the unused inputs of the register muxes.
+wire [431:0] SPI_Registers = 432'b0;
 wire [3:0] rffe_dev_address;
 
 RFFE_Slave #(.EMULATION(EMULATION)) RFFE_Slave_inst0(
@@ -117,15 +85,13 @@ RFFE_Slave #(.EMULATION(EMULATION)) RFFE_Slave_inst0(
 // Shared Digital Pads
 //
 // RFFE:   0 --> dev_adrs[0], 1 --> dev_adrs[1], 2 --> dev_adrs[2], 3 --> dev_adrs[3], 4 --> NA
-// SPI:    0 --> cs         , 1 --> clk_in     , 2 <-- data_out   , 3 <-- clk_out    , 4 --> data_in
 //
 assign rffe_dev_address = (protocol_select_i)? shared_pad_i[3:0] : 4'b0000;
 generate
     if(EMULATION) begin
         assign shared_pad_pe[2] = protocol_select_i;
         assign shared_pad_pe[3] = protocol_select_i;
-        assign shared_pad_oen[2] = protocol_select_i | ~SPI_ENABLED;
-        assign shared_pad_oen[3] = protocol_select_i | ~SPI_ENABLED;
+        assign shared_pad_oen = 2'b11; // Address inputs, never drive the bus.
     end else begin
         BUFFD0 HANDINST_shared_pad_pe_2 ( .I(protocol_select_i), .Z(shared_pad_pe[2]) );
         BUFFD0 HANDINST_shared_pad_pe_3 ( .I(protocol_select_i), .Z(shared_pad_pe[3]) );
@@ -134,10 +100,7 @@ generate
     end
 endgenerate
 
-assign shared_pad_o = (protocol_select_i)? 2'b00 : {spi_clk_out, spi_data_out};
-assign spi_cs_n = (protocol_select_i)? 1'b1 : shared_pad_i[0];
-assign spi_clk_in = (protocol_select_i)? 1'b0 : shared_pad_i[1];
-assign spi_data_in = (protocol_select_i)? 1'b0 : shared_pad_i[4];
+assign shared_pad_o = 2'b00;
 
 // Register Muxes
 assign MUX_Reg01_B8_0   = (protocol_select_i)? ((RxEn)? RFFE_Registers[8:0] : RFFE_Registers[44:36]) :

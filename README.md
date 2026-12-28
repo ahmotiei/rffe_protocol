@@ -40,34 +40,27 @@ cmake --build firmware/build --parallel
 
 طبق [پایه‌های برد](Slave-Wrapper/emulation/ax7z020/scripts/constraints/board.xdc)، GP2 را به J20.12 و GP3 را به J20.11 وصل کنید و زمین مشترک بگذارید. روی FPGA ورودی انتخاب پروتکل در J20.10 با pull-up روی RFFE قرار دارد. برخلاف تراشه، روی برد FPGA پایه‌های J20.13 تا J20.16 برای بیت‌های آدرس ۰ تا ۳ دارای pull-down هستند و در حالت آزاد آدرس صفر می‌دهند. ورودی ریست `btns[0]` فعال‌پایین است.
 
-در Vivado با پروژهٔ بسته، برای ساخت پروژهٔ جدید دستورات زیر را در Tcl Console اجرا کنید. اگر پوشهٔ پروژه از قبل وجود دارد، نام تازه‌ای برای `user_project_name` انتخاب کنید. اسکریپت فایل‌های طراحی را در پروژه کپی می‌کند.
+برای تست RFFE در Vivado، فایل‌های زیر را به عنوان Design Sources اضافه کنید و `board` را به عنوان Top انتخاب کنید. از بین دو فایل هم‌نام `Slave_Wrapper.v` فقط نسخهٔ پوشهٔ `emulation` را اضافه کنید.
 
-```tcl
-set base {D:/work/rffe_protocol/Slave-Wrapper/emulation/ax7z020}
-file mkdir [file join $base workspace]
-cd [file join $base workspace]
-set user_project_name rffe_debug
-source [file join $base scripts tester_base_common.tcl]
-launch_runs impl_1 -to_step write_bitstream -jobs 4
-```
+- `Slave-Wrapper/hdl/RFFE_Slave.v`
+- `Slave-Wrapper/emulation/verilog/design/Slave_Wrapper.v`
+- `Slave-Wrapper/emulation/verilog/design/board.sv`
 
-اسکریپت از `hdl/RFFE_Slave.v` و `emulation/verilog/design/Slave_Wrapper.v` استفاده می‌کند و IP با نام `rffe_ila` را می‌سازد. اگر `SpiShiftRegister.sv` در `emulation/verilog/design` موجود باشد، SPI و قیود آن نیز فعال می‌شوند. در غیر این صورت پایه‌های مشترک خروجی SPI در حالت ورودی باقی می‌مانند. پس از ساخت، فایل‌های `.bit` و `.ltx` همان اجرا را در Hardware Manager انتخاب کنید.
+در IP Catalog یک ILA با نام ماژول `ila_0` و **۲۴ پروب ۳۶ بیتی** بسازید یا IP موجود را با همین تنظیمات به‌روز کنید. در [board.sv](Slave-Wrapper/emulation/verilog/design/board.sv) هر پروب مستقیم به یک رجیستر وصل شده و کلاک ILA همان `clk_50` است. اسکریپت‌های اصلی ریپو همچنان مسیر قبلی فایل‌ها و ورودی SPI را فرض می‌کنند و این IP را نمی‌سازند.
 
-| پروب ILA | سیگنال | کاربرد |
-|---|---|---|
-| ۰ تا ۱۱ | `shadow_reg[i]` | مقدار ۳۶ بیتی Shadow رجیستر i |
-| ۱۲ تا ۲۳ | `main_reg[i]` | مقدار ۳۶ بیتی Main رجیستر i روی پروب i+12 |
-| ۲۴ | `shadow_changed` | یک پالس هنگام تغییر مقدار Shadow |
-| ۲۵ | `main_changed` | یک پالس هنگام تغییر مقدار Main |
+| پروب ILA | رجیستر |
+|---|---|
+| ۰ تا ۱۱ | Shadow به ترتیب از آدرس ۰ تا ۱۱ |
+| ۱۲ تا ۲۳ | Main به ترتیب از آدرس ۰ تا ۱۱ |
 
-برای دیدن مقدار جاری، نمایش داده را روی Hexadecimal بگذارید و Run Trigger Immediate بزنید. ILA در فرکانس ۵۰ مگاهرتز از دو بانک نمونه می‌گیرد و پس از دو نمونهٔ یکسان تصویر را به‌روز می‌کند. این مسیر فقط برای مشاهده است. پالس‌ها تغییر مقدار را با کمی تأخیر نشان می‌دهند و با نوشتن مجدد همان مقدار تکرار نمی‌شوند.
-
-برای دیدن دو مرحله در آزمایش روی FPGA، بعد از اتصال MATLAB و قبل از قطع اتصال، دو دستور زیر را جداگانه اجرا کنید. ابتدا ILA را با شرط پروب ۲۴ برابر یک آماده کنید و دستور اول را بفرستید. در رجیستر ۲، پروب ۲ باید مقدار جدید و پروب ۱۴ مقدار قبلی را نشان دهد. سپس با شرط پروب ۲۵ برابر یک دوباره ILA را آماده کنید و دستور دوم را بفرستید. هر دو پروب اکنون باید مقدار جدید را نشان دهند. هر ثبت پیوستهٔ ۱۰۲۴ نمونه‌ای فقط ۲۰٫۴۸ میکروثانیه را پوشش می‌دهد.
+بعد از ساخت، فایل‌های `.bit` و `.ltx` یک اجرا را در Hardware Manager انتخاب کنید. برای مشاهدهٔ رجیستر ۲، دو دستور زیر را پس از اتصال MATLAB جداگانه اجرا کنید. پس از هر دستور، با Run Trigger Immediate یک نمونه‌برداری تازه انجام دهید و نمایش را روی Hexadecimal بگذارید. چون نمونه‌برداری مستقیم و با کلاک مستقل است، مقدار پایدار پس از تراکنش را بررسی کنید.
 
 ```matlab
 pico.writeRegister(0, 2, uint64(hex2dec('123456789')), false);
 pico.strobe();
 ```
+
+پس از دستور اول، پروب ۲ مقدار جدید و پروب ۱۴ مقدار قبلی را نشان می‌دهد. پس از دستور دوم هر دو باید `123456789` را نشان دهند.
 
 ## پیاده‌سازی و عیب‌یابی
 

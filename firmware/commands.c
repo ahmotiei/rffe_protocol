@@ -62,7 +62,7 @@ static void register_command(const char *p, bool read, char *reply) {
         }
         rffe_reply_t r;
         rffe_status_t status = rffe_read(sa, ra, &r);
-        // PicoController raises DataNotValid itself for a READ with DV=0.
+        // The MATLAB script raises DataNotValid itself for a READ with DV=0.
         if (status == RFFE_OK || status == RFFE_INVALID_DV) {
             snprintf(reply, REPLY_SIZE, "OK,READ,%u,%u,%X%08X,%u,%X", sa, ra,
                      (unsigned)(r.data >> 32), (unsigned)r.data,

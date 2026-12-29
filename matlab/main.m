@@ -21,13 +21,13 @@ if strcmpi(PROTOCOL, "SPI")
     % Alternatively provide all 432 bits here as a binary character vector.
     SPI_BITS = '';
     if isempty(SPI_BITS)
-        bit_init;
+        spi_build_bitstream;
     else
         BitStream = SPI_BITS;
     end
     prot = 0;  % GP12 is owned by the firmware mode selector.
     port = COM_PORT;
-    example_program;
+    spi_program_and_verify;
     return;
 elseif ~strcmpi(PROTOCOL, "RFFE")
     error('Pico:Protocol', 'PROTOCOL must be RFFE or SPI.');
@@ -55,4 +55,4 @@ operations = {
 };
 
 %% Run the plan and leave one entry per operation in results.
-runPicoCommands;
+rffe_run_operations;

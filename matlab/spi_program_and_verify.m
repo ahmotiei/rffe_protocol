@@ -20,24 +20,24 @@
 required_vars = ["BitStream", "rx", "tx", "prot"];
 for v_idx = 1:numel(required_vars)
     if ~exist(required_vars(v_idx), "var")
-        error("example_program:MissingInput", ...
-              "Workspace variable '%s' must be defined before running example_program.", ...
+        error("spi_program_and_verify:MissingInput", ...
+              "Workspace variable '%s' must be defined before running spi_program_and_verify.", ...
               required_vars(v_idx));
     end
 end
 
 %% ==================== 2. PARSE 432-BIT BITSTREAM & PINS ====================
 if ~(ischar(BitStream) || isstring(BitStream))
-    error("example_program:InvalidBitStreamType", "BitStream must be a char vector or string.");
+    error("spi_program_and_verify:InvalidBitStreamType", "BitStream must be a char vector or string.");
 end
 bs_str = replace(strip(string(BitStream)), ["_", " "], "");
 if strlength(bs_str) ~= 432
-    error("example_program:InvalidBitStreamLength", ...
+    error("spi_program_and_verify:InvalidBitStreamLength", ...
           "BitStream must be exactly 432 bits (6 x 72; got %d).", strlength(bs_str));
 end
 bs_char = char(bs_str);
 if any(bs_char ~= '0' & bs_char ~= '1')
-    error("example_program:InvalidBitStreamChars", "BitStream must contain only '0' and '1'.");
+    error("spi_program_and_verify:InvalidBitStreamChars", "BitStream must contain only '0' and '1'.");
 end
 
 NUM_REGS = 6;
@@ -131,7 +131,7 @@ for scan_phase = 1:2
         end
         avail_ports = string(serialportlist("available"));
         if isempty(avail_ports)
-            error("example_program:NoPorts", "No available COM ports found.");
+            error("spi_program_and_verify:NoPorts", "No available COM ports found.");
         end
         fprintf("Available COM ports: %s\n", strjoin(avail_ports, ", "));
         ports_to_try  = avail_ports;
@@ -158,7 +158,7 @@ for scan_phase = 1:2
             writeline(sp, sprintf('MODE,SPI,%d,%d', rx, tx));
             mode_reply = readline(sp);
             if ~isequal(strtrim(string(mode_reply)), "OK,MODE,SPI")
-                error("example_program:Mode", "SPI mode not acknowledged on %s.", candidate_port);
+                error("spi_program_and_verify:Mode", "SPI mode not acknowledged on %s.", candidate_port);
             end
 
             % Send PING
@@ -225,7 +225,7 @@ for scan_phase = 1:2
 end
 
 if ~connected
-    error("example_program:NotFound", ...
+    error("spi_program_and_verify:NotFound", ...
           "No Pico bridge responded to PING on available ports: %s", ...
           strjoin(avail_ports, ", "));
 end
@@ -273,10 +273,10 @@ try
 
         resp_hdr = reshape(uint8(read(sp, 5, "uint8")), 1, []);
         if numel(resp_hdr) < 5
-            error("example_program:Timeout", "Timed out waiting for Pico response header.");
+            error("spi_program_and_verify:Timeout", "Timed out waiting for Pico response header.");
         end
         if resp_hdr(1) ~= uint8(0x55) || resp_hdr(2) ~= uint8(0xAA)
-            error("example_program:BadSOF", ...
+            error("spi_program_and_verify:BadSOF", ...
                   "Invalid response SOF: 0x%02X 0x%02X.", resp_hdr(1), resp_hdr(2));
         end
         resp_cmd    = resp_hdr(3);
@@ -285,7 +285,7 @@ try
 
         resp_tail = reshape(uint8(read(sp, resp_len + 1, "uint8")), 1, []);
         if numel(resp_tail) < resp_len + 1
-            error("example_program:Timeout", "Timed out waiting for Pico response payload.");
+            error("spi_program_and_verify:Timeout", "Timed out waiting for Pico response payload.");
         end
         resp_payload = reshape(resp_tail(1:resp_len), 1, resp_len);
         rx_crc       = resp_tail(end);
@@ -303,7 +303,7 @@ try
             end
         end
         if rx_crc ~= crc_val
-            error("example_program:BadCRC", ...
+            error("spi_program_and_verify:BadCRC", ...
                   "Response CRC mismatch (got 0x%02X, expected 0x%02X).", rx_crc, crc_val);
         end
 
@@ -318,12 +318,12 @@ try
                 case 0x13, status_msg = "ERR_INIT_FAILED (invalid SERIAL_HZ for clk_sys)";
                 otherwise, status_msg = "UNKNOWN_STATUS";
             end
-            error("example_program:DeviceError", ...
+            error("spi_program_and_verify:DeviceError", ...
                   "Pico failed with status 0x%02X (%s).", resp_status, status_msg);
         end
 
         if resp_cmd ~= CMD_XFER || numel(resp_payload) ~= 11
-            error("example_program:BadResponse", ...
+            error("spi_program_and_verify:BadResponse", ...
                   "Unexpected XFER response (cmd=0x%02X, len=%d).", resp_cmd, numel(resp_payload));
         end
 
@@ -411,6 +411,6 @@ clear sp;
 
 fprintf("\nSUMMARY: PASS=%d FAIL=%d TOTAL=%d\n", passed, failed, NUM_REGS);
 if failed > 0
-    error("example_program:VerificationFailed", ...
+    error("spi_program_and_verify:VerificationFailed", ...
           "%d of %d register check(s) failed.", failed, NUM_REGS);
 end

@@ -41,6 +41,18 @@ void bus_init(void) {
     pio_gpio_init(pio, RFFE_SDATA);
 }
 
+void bus_deinit(void) {
+    pio_sm_set_enabled(pio, sm, false);
+    // The wrapper still clocks the RFFE slave in SPI mode. Keep SCLK low.
+    gpio_put(RFFE_SCLK, 0);
+    gpio_set_dir(RFFE_SCLK, GPIO_OUT);
+    gpio_set_dir(RFFE_SDATA, GPIO_IN);
+    gpio_set_function(RFFE_SCLK, GPIO_FUNC_SIO);
+    gpio_set_function(RFFE_SDATA, GPIO_FUNC_SIO);
+    pio_remove_program(pio, &rffe_program, offset);
+    pio_sm_unclaim(pio, sm);
+}
+
 bool bus_transfer(bus_op_t op, uint64_t tx, uint64_t *rx) {
     uint64_t stream = bus_stream(op, tx);
     pio_sm_init(pio, sm, offset, &config);

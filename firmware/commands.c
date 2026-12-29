@@ -1,5 +1,7 @@
 #include "commands.h"
 #include "rffe.h"
+#include "mode.h"
+#include "spi/bridge.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -86,10 +88,15 @@ static void register_command(const char *p, bool read, char *reply) {
 }
 
 static void execute(const char *line, char *reply) {
-    if (strcmp(line, "PING") == 0) {
+    if (strcmp(line, "MODE,RFFE") == 0 || strcmp(line, "MODE,SPI") == 0) {
+        mode_select(strcmp(line, "MODE,SPI") == 0);
+        strcpy(reply, mode_is_spi() ? "OK,MODE,SPI" : "OK,MODE,RFFE");
+    } else if (strcmp(line, "PING") == 0) {
         strcpy(reply, "OK,PONG");
     } else if (strcmp(line, "STATUS") == 0) {
         strcpy(reply, "OK,STATUS,READY");
+    } else if (mode_is_spi()) {
+        strcpy(reply, "ERR,MODE");
     } else if (strcmp(line, "STROBE") == 0) {
         rffe_status_t status = rffe_strobe();
         strcpy(reply, status == RFFE_OK ? "OK,STROBE" : error_reply(status));
@@ -103,6 +110,16 @@ static void execute(const char *line, char *reply) {
 }
 
 bool command_feed(command_input_t *input, int byte, char reply[REPLY_SIZE]) {
+    // A binary frame owns every byte through its CRC, including embedded LF.
+    if (input->binary.state != PROTO_ST_SOF1 ||
+        (byte == PROTO_REQ_SOF1 && !input->length && !input->discard)) {
+        ProtoRequest req;
+        ProtoParseResult result = proto_parser_feed(&input->binary, (uint8_t)byte, &req);
+        if (result != PROTO_PARSE_INCOMPLETE) {
+            spi_receive(result, &req, mode_is_spi());
+        }
+        return false;
+    }
     if (byte != '\n') {
         if (input->length >= sizeof(input->line) - 1 ||
             (byte != '\r' && (byte < 32 || byte > 126))) {

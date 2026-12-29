@@ -2,6 +2,9 @@
 #include "bus.h"
 #include "commands.h"
 #include "rffe.h"
+#include "mode.h"
+#include "spi/bridge.h"
+#include "pico/stdlib.h"
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -13,7 +16,54 @@ static bus_op_t operation;
 static unsigned transactions;
 static bool timeout;
 
+// The wrapper drives AD2 and AD3 in SPI mode. Check every transition.
+#define BIT(n) (1u << (n))
+#define RETURNS (BIT(DOUT_PIN) | BIT(CLKOUT_PIN))
+#define ADDRESS (RETURNS | BIT(CS_N_PIN) | BIT(CLKIN_PIN))
+static uint32_t levels, outputs;
+static bool rffe_loaded, spi_loaded, settled;
+static unsigned binary_packets;
+static ProtoParseResult parsed;
+static ProtoRequest packet;
+
+void gpio_init_mask(uint32_t mask) { outputs &= ~mask; levels &= ~mask; }
+void gpio_set_dir_in_masked(uint32_t mask) { outputs &= ~mask; }
+void gpio_set_dir_out_masked(uint32_t mask) {
+    if (mask & RETURNS) assert(settled && (levels & BIT(PIN_PROT)));
+    outputs |= mask;
+}
+void gpio_put_masked(uint32_t mask, uint32_t values) {
+    levels = (levels & ~mask) | (values & mask);
+    if (!(levels & BIT(PIN_PROT))) assert(!(outputs & RETURNS));
+}
+void gpio_put(unsigned pin, bool value) {
+    if (pin == PIN_PROT) {
+        if (!value) assert((levels & BIT(CS_N_PIN)) && spi_loaded);
+        settled = false;
+    }
+    gpio_put_masked(BIT(pin), value ? BIT(pin) : 0);
+}
+void busy_wait_us_32(uint32_t us) { settled = us > 0; }
+void bus_init(void) {
+    assert(!spi_loaded && !rffe_loaded);
+    assert((outputs & ADDRESS) == ADDRESS && !(levels & ADDRESS));
+    rffe_loaded = true;
+}
+void bus_deinit(void) { assert(rffe_loaded); rffe_loaded = false; }
+void spi_start(void) {
+    assert(!spi_loaded && !rffe_loaded && !(outputs & RETURNS));
+    spi_loaded = true;
+}
+void spi_stop(void) { assert(spi_loaded); spi_loaded = false; }
+void spi_receive(ProtoParseResult result, const ProtoRequest *req, bool selected) {
+    assert(selected == spi_loaded);
+    parsed = result;
+    packet = *req;
+    ++binary_packets;
+}
+
 bool bus_transfer(bus_op_t op, uint64_t tx, uint64_t *rx) {
+    assert(rffe_loaded && !spi_loaded);
     ++transactions;
     operation = op;
     frame = tx;
@@ -39,7 +89,47 @@ static void vector(bus_op_t op, uint64_t tx) {
            op, bus_stream(operation, frame), tx, response);
 }
 
+static void check_packet(uint8_t *bytes, size_t n, ProtoParseResult expected) {
+    char reply[REPLY_SIZE];
+    binary_packets = 0;
+    for (size_t i = 0; i < n; ++i) {
+        assert(!command_feed(&input, bytes[i], reply));
+    }
+    assert(binary_packets == 1 && parsed == expected);
+}
+
+static void test_switching(void) {
+    mode_init();
+    check("MODE,INVALID\n", "ERR,COMMAND", 0);
+    for (int i = 0; i < 10; ++i) {
+        check("MODE,SPI\n", "OK,MODE,SPI", 0);
+        check("MODE,SPI\r\n", "OK,MODE,SPI", 0);
+        assert(spi_loaded && !(levels & BIT(PIN_PROT)));
+        check("STROBE\n", "ERR,MODE", 0);
+        check("WRITE,0,2,123456789\n", "ERR,MODE", 0);
+        uint8_t ping[] = {0xaa, 0x55, 1, 0, 0x15};
+        check_packet(ping, sizeof ping, PROTO_PARSE_READY);
+        assert(packet.cmd == PROTO_CMD_PING && !packet.len);
+        // LF, SOF and ASCII inside valid binary payloads are ordinary data.
+        uint8_t xfer[] = {0xaa,0x55,2,12, 1,10,0xaa,0x55,'M','O','D','E',0,255,0,2, 0};
+        xfer[16] = proto_crc8(xfer+2, 14);
+        check_packet(xfer, sizeof xfer, PROTO_PARSE_READY);
+        assert(packet.len == 12 && !memcmp(packet.payload, xfer+4, 12));
+        WriteFrame wf;
+        uint32_t words[3];
+        proto_unpack_write_frame(packet.payload, &wf);
+        pack_write(&wf, words);
+        assert(words[0] == 0x010aaa55 && words[1] == 0x4d4f4445 && words[2] == 0x00ff0000);
+        xfer[16] ^= 1;
+        check_packet(xfer, sizeof xfer, PROTO_PARSE_ERR_CRC);
+        check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
+        check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
+        assert(rffe_loaded && (levels & BIT(PIN_PROT)));
+    }
+}
+
 int main(void) {
+    test_switching();
     check("PING\n", "OK,PONG", 0);
     check("STATUS\r\n", "OK,STATUS,READY", 0);
     check("WRITE,15,12,000000000\n", "ERR,ADDRESS", 0);

@@ -6,6 +6,7 @@
 typedef enum { BUS_READ = 0, BUS_STROBE = 1, BUS_WRITE = 2 } bus_op_t;
 
 void bus_init(void);
+void bus_deinit(void);
 // Right-aligned, MSB first. Returns false on hardware timeout.
 bool bus_transfer(bus_op_t op, uint64_t tx, uint64_t *rx);
 

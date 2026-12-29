@@ -15,6 +15,20 @@ operations = {
     % {'WRITE', 0, 2, hex2dec('123456789'), true};
     % {'WRITE', 0, [0 1 2], [1 2 3], false};
     % {'WRITE', 0, [0 1 2], [1 2 3], true};
+    %SA = 0;
+
+    %RA = [0 1 2 3];
+    
+    %DATA = [
+    %    hex2dec('123456789')
+    %    hex2dec('AAAAAAAAA')
+    %    hex2dec('BBBBBBBBB')
+    %    hex2dec('FFFFFFFFF')
+    %];
+    
+    %operations = {
+    %    {'WRITE', SA, RA, DATA, true};
+    %};
     % {'STROBE'};
     % {'READ', 0, 2};
     % {'TEMP', 0};

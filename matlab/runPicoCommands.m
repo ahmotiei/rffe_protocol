@@ -51,8 +51,10 @@ for i = 1:numel(steps)
             end
             commit = false;
             if numel(op) == 5
-                validateattributes(op{5}, {'logical', 'numeric'}, ...
-                    {'scalar', 'real', 'integer', '>=', 0, '<=', 1}, 'main', 'commit');
+                validateattributes(op{5}, {'logical', 'numeric'}, {'scalar'}, 'main', 'commit');
+                if ~isreal(op{5}) || (op{5} ~= 0 && op{5} ~= 1)
+                    error('Pico:InvalidCommit', 'commit must be true, false, 1 or 0.');
+                end
                 commit = logical(op{5});
             end
             batch = cell(count + commit, 2);

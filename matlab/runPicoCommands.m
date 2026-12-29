@@ -1,6 +1,6 @@
 % Run from main.m. Prepare all commands before opening the serial port.
 % Each row in a batch holds a command and its expected acknowledgement.
-steps = {{'PING'}; {'STATUS'}};
+steps = {{'RFFE'}; {'PING'}; {'STATUS'}};
 setupCount = numel(steps);
 steps = [steps; operations(:)];
 batches = cell(size(steps));
@@ -12,7 +12,7 @@ for i = 1:numel(steps)
     end
     kind = char(op{1});
     switch kind
-        case {'PING', 'STATUS', 'STROBE'}
+        case {'RFFE', 'PING', 'STATUS', 'STROBE'}
             validSize = numel(op) == 1;
         case 'WRITE'
             validSize = numel(op) == 4 || numel(op) == 5;
@@ -32,6 +32,8 @@ for i = 1:numel(steps)
     end
 
     switch kind
+        case 'RFFE'
+            batches{i} = {'MODE,RFFE', 'OK,MODE,RFFE'};
         case 'PING'
             batches{i} = {'PING', 'OK,PONG'};
         case 'STATUS'
@@ -106,6 +108,8 @@ try
         end
 
         switch kind
+            case 'RFFE'
+                entry = true;
             case 'PING'
                 fprintf('Pico connection successful.\n');
                 entry = true;

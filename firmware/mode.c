@@ -18,10 +18,13 @@ bool mode_is_spi(void) {
 }
 
 static void start_rffe(void) {
+    // Match the SPI script defaults (RX=0, TX=1) as soon as RFFE is selected.
+    // At boot, preload these levels before enabling the output drivers.
+    gpio_put_masked(CONTROL_PINS, PIN(PIN_PROT) | PIN(PIN_TX));
+    gpio_set_dir_out_masked(CONTROL_PINS);
     // Let the wrapper tri-state its two SPI outputs before driving AD2/AD3.
-    gpio_put(PIN_PROT, 1);
     busy_wait_us_32(10);
-    gpio_put_masked(SPI_PINS | PIN(PIN_RX) | PIN(PIN_TX), 0);
+    gpio_put_masked(SPI_PINS, 0);
     gpio_set_dir_out_masked(RETURN_PINS);
     bus_init();
 }
@@ -31,8 +34,6 @@ void mode_init(void) {
     // Keep CS inactive while the target may still be in SPI mode.
     gpio_put(CS_N_PIN, 1);
     gpio_set_dir_out_masked(PIN(CS_N_PIN) | PIN(CLKIN_PIN) | PIN(DIN_PIN));
-    gpio_put(PIN_PROT, 1);
-    gpio_set_dir_out_masked(CONTROL_PINS);
     start_rffe();
 }
 

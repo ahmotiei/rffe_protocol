@@ -20,6 +20,7 @@ static bool timeout;
 #define BIT(n) (1u << (n))
 #define RETURNS (BIT(DOUT_PIN) | BIT(CLKOUT_PIN))
 #define ADDRESS (RETURNS | BIT(CS_N_PIN) | BIT(CLKIN_PIN))
+#define RX_TX (BIT(PIN_RX) | BIT(PIN_TX))
 static uint32_t levels, outputs;
 static bool rffe_loaded, spi_loaded, settled;
 static unsigned binary_packets;
@@ -29,23 +30,25 @@ static ProtoRequest packet;
 void gpio_init_mask(uint32_t mask) { outputs &= ~mask; levels &= ~mask; }
 void gpio_set_dir_in_masked(uint32_t mask) { outputs &= ~mask; }
 void gpio_set_dir_out_masked(uint32_t mask) {
+    if (mask & RX_TX) assert((levels & RX_TX) == BIT(PIN_TX));
     if (mask & RETURNS) assert(settled && (levels & BIT(PIN_PROT)));
     outputs |= mask;
 }
 void gpio_put_masked(uint32_t mask, uint32_t values) {
+    if (mask & BIT(PIN_PROT)) settled = false;
     levels = (levels & ~mask) | (values & mask);
     if (!(levels & BIT(PIN_PROT))) assert(!(outputs & RETURNS));
 }
 void gpio_put(unsigned pin, bool value) {
     if (pin == PIN_PROT) {
         if (!value) assert((levels & BIT(CS_N_PIN)) && spi_loaded);
-        settled = false;
     }
     gpio_put_masked(BIT(pin), value ? BIT(pin) : 0);
 }
 void busy_wait_us_32(uint32_t us) { settled = us > 0; }
 void bus_init(void) {
     assert(!spi_loaded && !rffe_loaded);
+    assert((outputs & RX_TX) == RX_TX && (levels & RX_TX) == BIT(PIN_TX));
     assert((outputs & ADDRESS) == ADDRESS && !(levels & ADDRESS));
     rffe_loaded = true;
 }
@@ -122,6 +125,8 @@ static void test_switching(void) {
         assert(words[0] == 0x010aaa55 && words[1] == 0x4d4f4445 && words[2] == 0x00ff0000);
         xfer[16] ^= 1;
         check_packet(xfer, sizeof xfer, PROTO_PARSE_ERR_CRC);
+        // Model a non-default SPI transfer. RFFE must restore both controls.
+        gpio_put_masked(RX_TX, BIT(PIN_RX));
         check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
         check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
         assert(rffe_loaded && (levels & BIT(PIN_PROT)));

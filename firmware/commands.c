@@ -87,10 +87,29 @@ static void register_command(const char *p, bool read, char *reply) {
     }
 }
 
+static void select_protocol(const char *args, char *reply) {
+    bool spi = strncmp(args, "SPI", 3) == 0;
+    if (!spi && strncmp(args, "RFFE", 4) != 0) {
+        strcpy(reply, "ERR,COMMAND");
+        return;
+    }
+    const char *pins = args + (spi ? 3 : 4);
+    // Legacy MODE commands without RX,TX leave the current outputs alone.
+    if (*pins) {
+        if (strlen(pins) != 4 || pins[0] != ',' || pins[2] != ',' ||
+            (pins[1] != '0' && pins[1] != '1') || (pins[3] != '0' && pins[3] != '1')) {
+            strcpy(reply, "ERR,FORMAT");
+            return;
+        }
+        mode_set_controls(pins[1] == '1', pins[3] == '1');
+    }
+    mode_select(spi);
+    strcpy(reply, spi ? "OK,MODE,SPI" : "OK,MODE,RFFE");
+}
+
 static void execute(const char *line, char *reply) {
-    if (strcmp(line, "MODE,RFFE") == 0 || strcmp(line, "MODE,SPI") == 0) {
-        mode_select(strcmp(line, "MODE,SPI") == 0);
-        strcpy(reply, mode_is_spi() ? "OK,MODE,SPI" : "OK,MODE,RFFE");
+    if (strncmp(line, "MODE,", 5) == 0) {
+        select_protocol(line + 5, reply);
     } else if (strcmp(line, "PING") == 0) {
         strcpy(reply, "OK,PONG");
     } else if (strcmp(line, "STATUS") == 0) {

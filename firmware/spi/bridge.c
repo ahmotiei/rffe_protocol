@@ -8,6 +8,7 @@
 #include "hardware/clocks.h"
 #include "custom_serial.pio.h"
 #include "bridge.h"
+#include "../mode.h"
 
 #define SERIAL_HZ              100000u
 #define WRITE_CLKOUT_EDGES     FRAME_BITS
@@ -58,9 +59,7 @@ static void sio_idle(void) {
 }
 
 static inline void apply_ctrl_pins(uint8_t pin_mask) {
-    gpio_put(PIN_RX,   (pin_mask >> 0) & 1u);
-    gpio_put(PIN_TX,   (pin_mask >> 1) & 1u);
-    /* Only mode_select owns PIN_PROT. */
+    mode_set_controls(pin_mask & 1u, pin_mask & 2u);
 }
 
 static void bus_abort_or_idle(void) {

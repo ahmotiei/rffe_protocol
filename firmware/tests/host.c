@@ -48,7 +48,7 @@ void gpio_put(unsigned pin, bool value) {
 void busy_wait_us_32(uint32_t us) { settled = us > 0; }
 void bus_init(void) {
     assert(!spi_loaded && !rffe_loaded);
-    assert((outputs & RX_TX) == RX_TX && (levels & RX_TX) == BIT(PIN_TX));
+    assert((outputs & RX_TX) == RX_TX);
     assert((outputs & ADDRESS) == ADDRESS && !(levels & ADDRESS));
     rffe_loaded = true;
 }
@@ -103,6 +103,25 @@ static void check_packet(uint8_t *bytes, size_t n, ProtoParseResult expected) {
 
 static void test_switching(void) {
     mode_init();
+    assert((levels & RX_TX) == BIT(PIN_TX));
+    for (unsigned mask = 0; mask < 4; ++mask) {
+        char cmd[32];
+        unsigned rx = mask & 1, tx = mask >> 1;
+        uint32_t expected = (rx << PIN_RX) | (tx << PIN_TX);
+        snprintf(cmd, sizeof cmd, "MODE,RFFE,%u,%u\n", rx, tx);
+        check(cmd, "OK,MODE,RFFE", 0);
+        assert((levels & RX_TX) == expected && (levels & BIT(PIN_PROT)));
+        snprintf(cmd, sizeof cmd, "MODE,SPI,%u,%u\n", rx, tx);
+        check(cmd, "OK,MODE,SPI", 0);
+        assert((levels & RX_TX) == expected && !(levels & BIT(PIN_PROT)));
+        check("MODE,RFFE,0,2\n", "ERR,FORMAT", 0);
+        check("MODE,RFFE,1\n", "ERR,FORMAT", 0);
+        assert((levels & RX_TX) == expected && spi_loaded);
+        // Change values without switching protocols, then switch with no pin fields.
+        check("MODE,SPI,1,0\n", "OK,MODE,SPI", 0);
+        check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
+        assert((levels & RX_TX) == BIT(PIN_RX));
+    }
     check("MODE,INVALID\n", "ERR,COMMAND", 0);
     for (int i = 0; i < 10; ++i) {
         check("MODE,SPI\n", "OK,MODE,SPI", 0);
@@ -125,9 +144,10 @@ static void test_switching(void) {
         assert(words[0] == 0x010aaa55 && words[1] == 0x4d4f4445 && words[2] == 0x00ff0000);
         xfer[16] ^= 1;
         check_packet(xfer, sizeof xfer, PROTO_PARSE_ERR_CRC);
-        // Model a non-default SPI transfer. RFFE must restore both controls.
-        gpio_put_masked(RX_TX, BIT(PIN_RX));
-        check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
+        // An explicit RFFE command overrides the last SPI transfer's controls.
+        mode_set_controls(true, false);
+        check("MODE,RFFE,0,1\n", "OK,MODE,RFFE", 0);
+        assert((levels & RX_TX) == BIT(PIN_TX));
         check("MODE,RFFE\n", "OK,MODE,RFFE", 0);
         assert(rffe_loaded && (levels & BIT(PIN_PROT)));
     }

@@ -4,7 +4,8 @@
 #include "pico/stdlib.h"
 
 #define PIN(n) (1u << (n))
-#define CONTROL_PINS (PIN(PIN_RX) | PIN(PIN_TX) | PIN(PIN_PROT))
+#define RX_TX_PINS (PIN(PIN_RX) | PIN(PIN_TX))
+#define CONTROL_PINS (RX_TX_PINS | PIN(PIN_PROT))
 #define SPI_PINS (PIN(CLKIN_PIN) | PIN(CS_N_PIN) | PIN(DIN_PIN) | PIN(DOUT_PIN) | PIN(CLKOUT_PIN))
 #define RETURN_PINS (PIN(DOUT_PIN) | PIN(CLKOUT_PIN))
 _Static_assert(!(CONTROL_PINS & SPI_PINS), "SPI and control pins overlap");
@@ -17,11 +18,14 @@ bool mode_is_spi(void) {
     return spi_active;
 }
 
+void mode_set_controls(bool rx, bool tx) {
+    // Update both outputs in one write, independently of protocol selection.
+    gpio_put_masked(RX_TX_PINS, (rx ? PIN(PIN_RX) : 0) | (tx ? PIN(PIN_TX) : 0));
+}
+
 static void start_rffe(void) {
-    // Match the SPI script defaults (RX=0, TX=1) as soon as RFFE is selected.
-    // At boot, preload these levels before enabling the output drivers.
-    gpio_put_masked(CONTROL_PINS, PIN(PIN_PROT) | PIN(PIN_TX));
-    gpio_set_dir_out_masked(CONTROL_PINS);
+    gpio_put(PIN_PROT, 1);
+    gpio_set_dir_out_masked(PIN(PIN_PROT));
     // Let the wrapper tri-state its two SPI outputs before driving AD2/AD3.
     busy_wait_us_32(10);
     gpio_put_masked(SPI_PINS, 0);
@@ -31,6 +35,9 @@ static void start_rffe(void) {
 
 void mode_init(void) {
     gpio_init_mask(SPI_PINS | CONTROL_PINS);
+    // Preload the power-on defaults only once, before enabling the outputs.
+    mode_set_controls(false, true);
+    gpio_set_dir_out_masked(RX_TX_PINS);
     // Keep CS inactive while the target may still be in SPI mode.
     gpio_put(CS_N_PIN, 1);
     gpio_set_dir_out_masked(PIN(CS_N_PIN) | PIN(CLKIN_PIN) | PIN(DIN_PIN));

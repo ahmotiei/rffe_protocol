@@ -17,6 +17,16 @@ proc checkRequiredFiles { origin_dir} {
     }
   }
 
+#   set paths [list \
+#  "[file normalize "$env(IP_DIR)/m0"]"]"\
+#   ]
+#   foreach ipath $paths {
+#     if { ![file isdirectory $ipath] } {
+#       puts " Could not access $ipath "
+#       set status false
+#     }
+#   }
+
   return $status
 }
 # Set the reference directory for source file relative paths (by default the value is script directory path)
@@ -142,6 +152,15 @@ set_property -name "xpm_libraries" -value "XPM_CDC XPM_FIFO XPM_MEMORY" -objects
 if {[string equal [get_filesets -quiet sources_1] ""]} {
   create_fileset -srcset sources_1
 }
+
+# Set IP repository paths
+# set obj [get_filesets sources_1]
+# if { $obj != {} } {
+#    set_property "ip_repo_paths" "[file normalize "$env(IP_DIR)/m0"]" $obj
+
+#    # Rebuild user ip_repo's index before adding any source files
+#    update_ip_catalog -rebuild
+# }
 
 # Import local files from the original project
 set files [list \

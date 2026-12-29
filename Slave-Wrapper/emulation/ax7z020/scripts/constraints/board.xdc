@@ -8,7 +8,7 @@ set_property PACKAGE_PIN U18 [get_ports {clk_50}]
 set_property IOSTANDARD LVCMOS33 [get_ports {protocol_select}]
 # J20.10
 set_property PACKAGE_PIN T10 [get_ports {protocol_select}]
-set_property PULLUP true [get_ports {protocol_select}]
+set_property PULLDOWN true [get_ports {protocol_select}]
 
 set_property IOSTANDARD LVCMOS33 [get_ports {rffe_sclock}]
 # J20.12
@@ -34,13 +34,6 @@ set_property PACKAGE_PIN R17 [get_ports {shared_pad[2]}]
 set_property PACKAGE_PIN R16 [get_ports {shared_pad[3]}]
 # J20.17
 set_property PACKAGE_PIN P15 [get_ports {shared_pad[4]}]
-
-set_property PULLDOWN TRUE [get_ports {shared_pad[0]}]
-set_property PULLDOWN TRUE [get_ports {shared_pad[1]}]
-set_property PULLDOWN TRUE [get_ports {shared_pad[2]}]
-set_property PULLDOWN TRUE [get_ports {shared_pad[3]}]
-set_property PULLDOWN TRUE [get_ports {shared_pad[4]}]
-
 
 set_property IOSTANDARD LVCMOS33 [get_ports {leds[3]}]
 set_property IOSTANDARD LVCMOS33 [get_ports {leds[2]}]

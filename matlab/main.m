@@ -6,6 +6,15 @@ COM_PORT = "COM3";
 BAUD_RATE = 115200;
 TIMEOUT_S = 5;
 
+%% Shared control outputs for both RFFE and SPI
+rx = 0;  % GP7
+tx = 1;  % GP8
+validateattributes(rx, {'numeric', 'logical'}, {'scalar'}, 'main', 'rx');
+validateattributes(tx, {'numeric', 'logical'}, {'scalar'}, 'main', 'tx');
+if ~isreal(rx) || ~isreal(tx) || (rx ~= 0 && rx ~= 1) || (tx ~= 0 && tx ~= 1)
+    error('Pico:ControlPins', 'rx and tx must each be 0 or 1.');
+end
+
 %% SPI: run the existing 6 x 72-bit programmer.
 if strcmpi(PROTOCOL, "SPI")
     % Leave empty to generate BitStream from bits_desc.csv and bits_map.csv.
@@ -15,8 +24,6 @@ if strcmpi(PROTOCOL, "SPI")
         bit_init;
     else
         BitStream = SPI_BITS;
-        rx = 0;
-        tx = 1;
     end
     prot = 0;  % GP12 is owned by the firmware mode selector.
     port = COM_PORT;

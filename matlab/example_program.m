@@ -155,7 +155,7 @@ for scan_phase = 1:2
 
             % Select SPI before switching from LF-delimited text to raw bytes.
             configureTerminator(sp, "LF");
-            writeline(sp, "MODE,SPI");
+            writeline(sp, sprintf('MODE,SPI,%d,%d', rx, tx));
             mode_reply = readline(sp);
             if ~isequal(strtrim(string(mode_reply)), "OK,MODE,SPI")
                 error("example_program:Mode", "SPI mode not acknowledged on %s.", candidate_port);

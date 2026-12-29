@@ -33,7 +33,7 @@ for i = 1:numel(steps)
 
     switch kind
         case 'RFFE'
-            batches{i} = {'MODE,RFFE', 'OK,MODE,RFFE'};
+            batches{i} = {sprintf('MODE,RFFE,%d,%d', rx, tx), 'OK,MODE,RFFE'};
         case 'PING'
             batches{i} = {'PING', 'OK,PONG'};
         case 'STATUS'

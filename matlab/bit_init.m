@@ -260,7 +260,12 @@ if (LSB_first==0)
 end
 
 BitStream=BitStream_Array(1,:);
-rx=0;
-tx=1;
+% Keep the shared settings from main.m when generating BitStream.
+if ~exist('rx', 'var')
+    rx=0;
+end
+if ~exist('tx', 'var')
+    tx=1;
+end
 prot=0;
 permute_counter=0;

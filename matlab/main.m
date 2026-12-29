@@ -11,7 +11,7 @@ clear;
 clc;
 
 %% Connection settings
-COM_PORT = "COM5";       % Change this to the Pico's actual COM port.
+COM_PORT = "COM3";       % Change this to the Pico's actual COM port.
 BAUD_RATE = 115200;
 TIMEOUT_S = 5;
 

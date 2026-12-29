@@ -317,11 +317,17 @@ classdef PicoController < handle
             obj.assertConnected();
 
             writeline(obj.SerialObj, char(command));
-            response = strtrim(string(readline(obj.SerialObj)));
-
-            if strlength(response) == 0
+            raw = readline(obj.SerialObj);
+            if isempty(raw)
+                error('PicoController:Timeout', ...
+                    'No complete LF-terminated reply to %s on %s within %g s.', ...
+                    char(command), char(obj.PortName), obj.Timeout);
+            end
+            response = strtrim(string(raw));
+            if ~isscalar(response) || ismissing(response) || strlength(response) == 0
                 error('PicoController:EmptyResponse', ...
-                    'The Pico returned an empty response to command: %s', char(command));
+                    'Empty or invalid reply to %s on %s.', ...
+                    char(command), char(obj.PortName));
             end
 
             if startsWith(response, "ERR", 'IgnoreCase', true)

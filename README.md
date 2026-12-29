@@ -6,8 +6,8 @@
 
 | پایهٔ Pico | شمارهٔ فیزیکی | اتصال تراشه |
 |---|---|---|
-| GP2 | ۴ | rffe_sclock |
-| GP3 | ۵ | rffe_sdata دوطرفه |
+| GP10 | ۱۴ | rffe_sclock |
+| GP11 | ۱۵ | rffe_sdata دوطرفه |
 | GND | ۳ | زمین مشترک |
 
 قبل از اتصال، ولتاژ I/O تراشه را بررسی کنید. سطح منطقی Pico برابر ۳٫۳ ولت است. برای ولتاژ متفاوت از مبدل سطح مناسب با قابلیت تغییر جهت و High-Z روی SDATA استفاده کنید. در حالت آزاد، خروجی و مقاومت‌های داخلی SDATA غیرفعال‌اند. اگر مدار در این حالت سطح مشخصی ندارد، برای جلوگیری از تشخیص پاسخ کاذب، متناسب با مشخصات تراشه یک pull-down ضعیف خارجی در نظر بگیرید.
@@ -16,7 +16,7 @@
 
 ## نصب سریع روی Raspberry Pi Pico با RP2040
 
-۱. [فایل آمادهٔ rffe_pico.uf2](firmware/prebuilt/rffe_pico.uf2) را با گزینهٔ Download raw file دانلود کنید. این نسخه برای GP2 و GP3 با فرکانس ۱۰۰ کیلوهرتز ساخته شده است.
+۱. [فایل آمادهٔ rffe_pico.uf2](firmware/prebuilt/rffe_pico.uf2) را با گزینهٔ Download raw file دانلود کنید. این نسخه برای GP10 و GP11 با فرکانس ۱۰۰ کیلوهرتز ساخته شده است.
 
 ۲. پیکو را از USB جدا کنید. دکمهٔ BOOTSEL را نگه دارید، کابل USB داده را وصل کنید و پس از ظاهر شدن درایو RPI-RP2 دکمه را رها کنید. فایل UF2 را روی آن درایو کپی کنید. پیکو به‌صورت خودکار راه‌اندازی مجدد می‌شود و درایو ناپدید می‌شود.
 
@@ -29,11 +29,11 @@
 ```sh
 export PICO_SDK_PATH=/path/to/pico-sdk
 git -C "$PICO_SDK_PATH" submodule update --init lib/tinyusb
-cmake -S firmware -B firmware/build -DPICO_BOARD=pico
+cmake -S firmware -B firmware/build -DPICO_BOARD=pico -DRFFE_SCLK=10 -DRFFE_SDATA=11
 cmake --build firmware/build --parallel
 ```
 
-برای تغییر پایه‌ها گزینه‌های `-DRFFE_SCLK=2 -DRFFE_SDATA=3` را با شماره‌های GPIO دلخواه به فرمان پیکربندی اضافه کنید. دکمهٔ BOOTSEL را نگه دارید، USB را وصل کنید و پس از ظاهر شدن درایو RPI-RP2 فایل `firmware/build/rffe_pico.uf2` را روی آن کپی کنید.
+برای تغییر پایه‌ها گزینه‌های `-DRFFE_SCLK=10 -DRFFE_SDATA=11` را با شماره‌های GPIO دلخواه به فرمان پیکربندی اضافه کنید. دکمهٔ BOOTSEL را نگه دارید، USB را وصل کنید و پس از ظاهر شدن درایو RPI-RP2 فایل `firmware/build/rffe_pico.uf2` را روی آن کپی کنید.
 
 ## اجرای MATLAB
 
@@ -46,7 +46,7 @@ cmake --build firmware/build --parallel
 
 ## مشاهدهٔ Shadow و Main در Vivado روی AX7Z020
 
-طبق [پایه‌های برد](Slave-Wrapper/emulation/ax7z020/scripts/constraints/board.xdc)، GP2 را به J20.12 و GP3 را به J20.11 وصل کنید و زمین مشترک بگذارید. روی FPGA ورودی انتخاب پروتکل در J20.10 با pull-up روی RFFE قرار دارد. برخلاف تراشه، روی برد FPGA پایه‌های J20.13 تا J20.16 برای بیت‌های آدرس ۰ تا ۳ دارای pull-down هستند و در حالت آزاد آدرس صفر می‌دهند. ورودی ریست `btns[0]` فعال‌پایین است.
+طبق [پایه‌های برد](Slave-Wrapper/emulation/ax7z020/scripts/constraints/board.xdc)، GP10 را به J20.12 و GP11 را به J20.11 وصل کنید و زمین مشترک بگذارید. روی FPGA ورودی انتخاب پروتکل در J20.10 با pull-up روی RFFE قرار دارد. برخلاف تراشه، روی برد FPGA پایه‌های J20.13 تا J20.16 برای بیت‌های آدرس ۰ تا ۳ دارای pull-down هستند و در حالت آزاد آدرس صفر می‌دهند. ورودی ریست `btns[0]` فعال‌پایین است.
 
 فایل [ila_0.xci](Slave-Wrapper/emulation/verilog/ips/ila_0.xci) برای Vivado 2023.1 با دو پروب ۴۳۲ بیتی و عمق ۱۰۲۴ نمونه تنظیم شده است. هر دو مسیر ساخت پروژه و Bitstream در `emulation/tools` از [اسکریپت مشترک](Slave-Wrapper/emulation/ax7z020/scripts/tester_base_common.tcl) برای وارد کردن این فایل و تولید خروجی‌های IP استفاده می‌کنند. این اسکریپت‌های شل پروژهٔ قبلی `workspace/tester_base` را حذف و بازسازی می‌کنند.
 

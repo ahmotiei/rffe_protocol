@@ -7,8 +7,8 @@ project(rffe_pico C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
-set(RFFE_SCLK 2 CACHE STRING "Pico SCLK GPIO")
-set(RFFE_SDATA 3 CACHE STRING "Pico bidirectional SDATA GPIO")
+set(RFFE_SCLK 10 CACHE STRING "Pico SCLK GPIO")
+set(RFFE_SDATA 11 CACHE STRING "Pico bidirectional SDATA GPIO")
 
 add_executable(rffe_pico main.c commands.c rffe.c bus.c)
 pico_generate_pio_header(rffe_pico ${CMAKE_CURRENT_LIST_DIR}/rffe.pio)

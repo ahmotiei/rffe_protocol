@@ -1,5 +1,8 @@
-% Run from main.m. Prepare all commands before opening the serial port.
+% Run from main_programing.m. Prepare all commands before opening the serial port.
 % Each row in a batch holds a command and its expected acknowledgement.
+PASS = uint16(0);  % Low 12 bits, bit n corresponds to 36-bit register n.
+TEMP = [];         % Empty until a valid 7-bit temperature code arrives.
+
 steps = {{'RFFE'}; {'PING'}; {'STATUS'}};
 setupCount = numel(steps);
 steps = [steps; operations(:)];
@@ -28,7 +31,7 @@ for i = 1:numel(steps)
     end
     if numel(op) > 1
         validateattributes(op{2}, {'numeric'}, ...
-            {'scalar', 'real', 'integer', '>=', 0, '<=', 15}, 'main', 'slave');
+            {'scalar', 'real', 'integer', '>=', 0, '<=', 15}, 'main_programing', 'slave');
     end
 
     switch kind
@@ -42,16 +45,16 @@ for i = 1:numel(steps)
             batches{i} = {'STROBE', 'OK,STROBE'};
         case 'WRITE'
             validateattributes(op{3}, {'numeric'}, ...
-                {'vector', 'nonempty', 'real', 'integer', '>=', 0, '<=', 11}, 'main', 'registers');
+                {'vector', 'nonempty', 'real', 'integer', '>=', 0, '<=', 11}, 'main_programing', 'registers');
             validateattributes(op{4}, {'numeric'}, ...
-                {'vector', 'nonempty', 'real', 'integer', '>=', 0, '<=', 2^36-1}, 'main', 'data');
+                {'vector', 'nonempty', 'real', 'integer', '>=', 0, '<=', 2^36-1}, 'main_programing', 'data');
             count = numel(op{3});
             if numel(op{4}) ~= count
                 error('Pico:SizeMismatch', 'Provide one value per register.');
             end
             commit = false;
             if numel(op) == 5
-                validateattributes(op{5}, {'logical', 'numeric'}, {'scalar'}, 'main', 'commit');
+                validateattributes(op{5}, {'logical', 'numeric'}, {'scalar'}, 'main_programing', 'commit');
                 if ~isreal(op{5}) || (op{5} ~= 0 && op{5} ~= 1)
                     error('Pico:InvalidCommit', 'commit must be true, false, 1 or 0.');
                 end
@@ -72,7 +75,7 @@ for i = 1:numel(steps)
             if strcmp(kind, 'READ')
                 ra = op{3};
                 validateattributes(ra, {'numeric'}, ...
-                    {'scalar', 'real', 'integer', '>=', 0, '<=', 15}, 'main', 'register');
+                    {'scalar', 'real', 'integer', '>=', 0, '<=', 15}, 'main_programing', 'register');
                 if ra > 11 && ra < 15
                     error('Pico:ReservedAddress', 'Registers 12 through 14 are reserved.');
                 end
@@ -82,6 +85,7 @@ for i = 1:numel(steps)
 end
 
 results = cell(numel(operations), 1);
+failedWrites = 0;
 fprintf('Connecting to Pico on %s ...\n', COM_PORT);
 picoPort = serialport(COM_PORT, BAUD_RATE, 'Timeout', TIMEOUT_S);
 try
@@ -92,20 +96,44 @@ try
         op = steps{i};
         kind = char(op{1});
         batch = batches{i};
+        writesCompleted = 0;
+        strobeExecuted = false;
         for j = 1:size(batch, 1)
             cmd = batch{j, 1};
             expected = batch{j, 2};
+            % Never commit a partial register image.
+            if strcmp(cmd, 'STROBE') && failedWrites > 0
+                fprintf('STROBE skipped due to failed writes.\n');
+                continue;
+            end
             writeline(picoPort, cmd);
             raw = readline(picoPort);
             if isempty(raw) || (isstring(raw) && ismissing(raw)) || isempty(strtrim(char(raw)))
                 error('Pico:NoResponse', 'No response to %s on %s.', cmd, COM_PORT);
             end
             reply = strtrim(char(raw));
+            if startsWith(cmd, 'WRITE,')
+                % A complete device error leaves USB framing intact. Try the
+                % remaining registers, but abort on lost or mismatched replies.
+                bitIndex = double(op{3}(j)) + 1;
+                if startsWith(reply, 'ERR,')
+                    PASS = bitset(PASS, bitIndex, 0);
+                    failedWrites = failedWrites + 1;
+                    fprintf(2, '%s returned %s.\n', cmd, reply);
+                    continue;
+                end
+            end
             if startsWith(reply, 'ERR')
                 error('Pico:DeviceError', '%s returned %s.', cmd, reply);
             end
             if ~isempty(expected) && ~strcmp(reply, expected)
                 error('Pico:UnexpectedResponse', 'Expected %s, received %s.', expected, reply);
+            end
+            if startsWith(cmd, 'WRITE,')
+                PASS = bitset(PASS, bitIndex, 1);
+                writesCompleted = writesCompleted + 1;
+            elseif strcmp(cmd, 'STROBE')
+                strobeExecuted = true;
             end
         end
 
@@ -122,13 +150,16 @@ try
             case 'WRITE'
                 result = struct('SlaveAddress', uint8(op{2}), ...
                     'RegisterAddresses', uint8(op{3}(:)), 'Data36', uint64(op{4}(:)), ...
-                    'WritesCompleted', numel(op{3}), 'StrobeExecuted', strcmp(cmd, 'STROBE'), ...
-                    'Success', true);
+                    'WritesCompleted', writesCompleted, 'StrobeExecuted', strobeExecuted, ...
+                    'Success', writesCompleted == numel(op{3}) && ...
+                        (~strcmp(batch{end, 1}, 'STROBE') || strobeExecuted));
                 fprintf('Writes completed: %u, STROBE: %d\n', result.WritesCompleted, result.StrobeExecuted);
                 entry = result;
             case 'STROBE'
-                fprintf('STROBE completed.\n');
-                entry = true;
+                if strobeExecuted
+                    fprintf('STROBE completed.\n');
+                end
+                entry = strobeExecuted;
             case {'READ', 'TEMP'}
                 % Match both echoed addresses, nine data digits, DV and one checksum digit.
                 fields = regexp(reply, ['^OK,' cmd ',([0-9A-Fa-f]{9}),([01]),([0-9A-Fa-f])$'], ...
@@ -146,7 +177,8 @@ try
                     if value > 127
                         error('Pico:Temperature', 'Expected a 7-bit temperature code.');
                     end
-                    temperatureCode = uint8(value);
+                    TEMP = uint8(value);
+                    temperatureCode = TEMP;
                     tempInfo = info;
                     fprintf('Raw temperature code: %u\n', temperatureCode);
                 else
@@ -162,6 +194,9 @@ try
             results{i - setupCount} = entry;
         end
     end
+    if failedWrites > 0
+        error('Pico:WriteFailed', '%d register write(s) failed.', failedWrites);
+    end
 catch err
     clear picoPort;
     rethrow(err);
@@ -171,3 +206,4 @@ clear picoPort;
 % Scripts share the base workspace. Keep only the settings, plan and outputs.
 clear steps setupCount batches i j op kind validSize count commit batch addr ra;
 clear cmd expected raw reply entry fields value info;
+clear bitIndex failedWrites writesCompleted strobeExecuted;

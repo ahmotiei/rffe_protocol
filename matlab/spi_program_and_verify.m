@@ -1,22 +1,25 @@
 % Program 6 registers (addresses 1..6) via Raspberry Pi Pico from Windows MATLAB,
-% driving RX/TX/PROT output pins, reading back each 88-bit response, and
+% driving RX/TX/prot output pins, reading back each 88-bit response, and
 % verifying header and 72-bit data.
 %
 % Pure script version (no local functions).
 %
 % Required workspace variables (define in your calling script before running):
 %   BitStream - 432-bit binary char/string (6 x 72-bit chunks, MSB first)
-%               Chunk 1 -> reg 0x01, Chunk 2 -> reg 0x02, ..., Chunk 6 -> reg 0x06
+%               bit_init places bits 431:360 first (address 6) and 71:0 last (address 1).
 %   rx        - RX pin state (0/1 or logical)
 %   tx        - TX pin state (0/1 or logical)
 %   prot      - must be 0 for SPI. Firmware controls the protocol pin.
 %
-% main.m specifies a fixed port. Standalone fallback order:
+% main_programing.m specifies a fixed port. Standalone fallback order:
 %   1. Existing workspace variable `port` (if non-empty)
 %   2. Cached port saved from a previous run (`getpref("pico_bridge", "last_port")`)
 %   3. Auto-scan `serialportlist("available")` via PING (saves result for next run)
 
 %% ==================== 1. VALIDATE WORKSPACE INPUTS ====================
+PASS = uint16(0);  % Low 12 bits, bit n corresponds to 36-bit register n.
+TEMP = [];         % Empty until a valid 7-bit temperature code arrives.
+
 required_vars = ["BitStream", "rx", "tx", "prot"];
 for v_idx = 1:numel(required_vars)
     if ~exist(required_vars(v_idx), "var")
@@ -63,7 +66,6 @@ regs = repmat(struct( ...
     "reserved",        uint8(0), ...
     "RX",              logical(rx), ...
     "TX",              logical(tx), ...
-    "PROT",            logical(prot), ...
     "check_header",    true, ...
     "expected_header", uint8(0), ...
     "data_mask",       ALL_BITS_MASK, ...
@@ -71,7 +73,7 @@ regs = repmat(struct( ...
     "expected_r",      uint8(0)), 1, NUM_REGS);
 
 for k = 1:NUM_REGS
-    addr = uint8(k);
+    addr = uint8(NUM_REGS - k + 1);
     regs(k).name            = sprintf("REG_0x%02X", addr);
     regs(k).header          = addr;
     regs(k).data            = chunks(k, :);
@@ -372,9 +374,9 @@ try
         results{k} = struct("name", reg.name, "rx", resp, "check", chk);
 
         fprintf("\n[%d/%d] %s\n", k, NUM_REGS, reg.name);
-        fprintf("  TX HEAD=0x%02X DATA=0x%s RESERVED=0x%02X PINS(RX=%u TX=%u PROT=%u)\n", ...
+        fprintf("  TX HEAD=0x%02X DATA=0x%s RESERVED=0x%02X PINS(RX=%u TX=%u prot=%u)\n", ...
                 resp.tx_header, string(sprintf("%02X", resp.tx_data)), resp.tx_reserved, ...
-                reg.RX, reg.TX, reg.PROT);
+                reg.RX, reg.TX, prot);
         fprintf("  RX HEAD=0x%02X DATA=0x%s R=%u TEMP=%u (raw, not compared)\n", ...
                 resp.header, resp.data_hex, resp.r, resp.temp);
 
@@ -389,7 +391,12 @@ try
             fprintf("  R mismatch: expected %u, got %u\n", reg.expected_r, resp.r);
         end
 
+        % Each verified 72-bit SPI register covers two 36-bit words.
+        if headerOk
+            TEMP = rxTemp;
+        end
         if chk.ok
+            PASS = bitor(PASS, bitshift(uint16(3), 2 * (double(headerByte) - 1)));
             passed = passed + 1;
             fprintf("  RESULT: PASS\n");
         else

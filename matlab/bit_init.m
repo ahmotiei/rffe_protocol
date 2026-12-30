@@ -147,10 +147,8 @@ IdleTX_C4=0;
 IdleRX_C4=0;
 NC8_C4=0;
 
-mfile_dir = fileparts(mfilename('fullpath'));
-if ~isfile(fullfile(mfile_dir, 'bits_desc.csv')) || ~isfile(fullfile(mfile_dir, 'bits_map.csv'))
-    error('SPI:MissingMaps', 'Place bits_desc.csv and bits_map.csv in %s or set SPI_BITS in main.m.', mfile_dir);
-end
+% mfile_dir = ['C:\Users\2991\Desktop\TestTR\Codes For Programmers\mfiles'];
+mfile_dir = ['C:\Users\2991\Desktop\pico_custom_serial\matlab'];
 
 if ~exist('permute_bits')
     permute_bits=[];
@@ -161,7 +159,7 @@ if ~exist('LSB_first')
 end
 
 
-% the code needs "mfile_dir"
+% the code needs "mfile_dir" 
 %%%%%%%%%%%%%%%%%%%%%%%read bit_desc.csv %%%%%%%%%%%%%%%%%%%%
 
 
@@ -184,7 +182,7 @@ opts = setvaropts(opts, "VarName", "WhitespaceRule", "preserve");
 opts = setvaropts(opts, "VarName", "EmptyFieldRule", "auto");
 
 
-tbl = readtable(fullfile(mfile_dir, 'bits_desc.csv'), opts);
+tbl = readtable([mfile_dir+"\bits_desc.csv"], opts);
 
 
 BitName = tbl.VarName;
@@ -214,7 +212,7 @@ opts = setvaropts(opts, "Var1", "WhitespaceRule", "preserve");
 opts = setvaropts(opts, ["Var1", "MapName"], "EmptyFieldRule", "auto");
 
 
-tbl = readtable(fullfile(mfile_dir, 'bits_map.csv'), opts);
+tbl = readtable([mfile_dir+"\bits_map.csv"], opts);
 
 
 MapName = tbl.MapName;
@@ -228,7 +226,7 @@ MapBit = tbl.MapBit;
 ValidBits=1;
 
 for i_counter=[1:size(BitName,1)]
-    if ~isvarname(char(BitName(i_counter))) || ~exist(char(BitName(i_counter)), 'var')
+    if (exist(BitName(i_counter))==0)
         ValidBits=0;
     else
         if (eval(BitName(i_counter))>2^NumBits(i_counter)-1)
@@ -237,35 +235,27 @@ for i_counter=[1:size(BitName,1)]
     end
 end
 
-if ~ValidBits || ~all(ismember(MapName, BitName))
-    error('SPI:InvalidMap', 'Check the bit names and field widths in the SPI configuration.');
-end
-BitStream = repmat('0', 1, numel(MapName));
 for i_counter=1:size(MapName,1)
     x=reverse(dec2bin(eval(MapName(i_counter)),NumBits(find(BitName==MapName(i_counter)))));
     BitStream(i_counter)= x(MapBit(i_counter)+1);
 end
 
 BitStream_Array=BitStream;
-if ~isempty(permute_bits)
-    for i_counter=0:2^size(permute_bits,2)-1
-        BitStream(permute_bits)=dec2bin(i_counter,size(permute_bits,2));
-        BitStream_Array(i_counter+1,:)=BitStream;
-    end
+for i_counter=0:2^size(permute_bits,2)-1
+    
+    BitStream([permute_bits])=dec2bin(i_counter,size(permute_bits,2));
+    BitStream_Array(i_counter+1,:)=BitStream;
+    
 end
+
 
 if (LSB_first==0)
     BitStream_Array=BitStream_Array(:,end:-1:1);
-
+    
 end
 
 BitStream=BitStream_Array(1,:);
-% Keep the shared settings from main.m when generating BitStream.
-if ~exist('rx', 'var')
-    rx=0;
-end
-if ~exist('tx', 'var')
-    tx=1;
-end
+rx=0;
+tx=1;
 prot=0;
 permute_counter=0;

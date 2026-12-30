@@ -1,10 +1,20 @@
 %% Pico connection
 clear;
 clc;
-PROTOCOL = "RFFE";  % "RFFE" or "SPI"
+PROT = 1;  % GP12: 0 = SPI, 1 = RFFE
 COM_PORT = "COM3";
 BAUD_RATE = 115200;
 TIMEOUT_S = 5;
+
+validateattributes(PROT, {'numeric', 'logical'}, {'scalar'}, 'main', 'PROT');
+if ~isreal(PROT) || (PROT ~= 0 && PROT ~= 1)
+    error('Pico:Protocol', 'PROT must be 0 (SPI) or 1 (RFFE).');
+end
+if PROT
+    PROTOCOL = "RFFE";
+else
+    PROTOCOL = "SPI";
+end
 
 %% Shared control outputs for both RFFE and SPI
 rx = 0;  % GP7
@@ -25,12 +35,10 @@ if strcmpi(PROTOCOL, "SPI")
     else
         BitStream = SPI_BITS;
     end
-    prot = 0;  % GP12 is owned by the firmware mode selector.
+    prot = PROT;  % Keep the original SPI packet format.
     port = COM_PORT;
     spi_program_and_verify;
     return;
-elseif ~strcmpi(PROTOCOL, "RFFE")
-    error('Pico:Protocol', 'PROTOCOL must be RFFE or SPI.');
 end
 
 %% RFFE: uncomment the desired operations, then run this entire script.

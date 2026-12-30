@@ -254,9 +254,16 @@ if ~isempty(permute_bits)
     end
 end
 
-if (LSB_first==0)
-    BitStream_Array=BitStream_Array(:,end:-1:1);
-
+if size(BitStream_Array, 2) ~= 6 * 72
+    error('SPI:MapLength', 'bits_map.csv must contain 432 bit entries.');
+end
+if LSB_first == 0
+    % CSV rows 1:72 are register 1, rows 73:144 register 2, etc.
+    % Transmit bit 71 first within each register, keeping addresses ascending.
+    for firstBit = 1:72:432
+        cols = firstBit:(firstBit + 71);
+        BitStream_Array(:, cols) = BitStream_Array(:, cols(end:-1:1));
+    end
 end
 
 BitStream=BitStream_Array(1,:);
